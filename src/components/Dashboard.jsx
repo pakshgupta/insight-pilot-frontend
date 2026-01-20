@@ -63,6 +63,11 @@ const Dashboard = () => {
     setPreviewDataset({ id: datasetId, name: datasetName });
   };
 
+  const hanldeSelectedDataset = (dataset) => {
+    setSelectedDataset(dataset);
+    setPreviewDataset(null);
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -95,132 +100,138 @@ const Dashboard = () => {
         </div>
       </div>
 
+      {}
       <div className="max-w-7xl mx-auto px-6 py-6">
-        <div className="grid grid-cols-12 gap-6">
+        <div className="grid grid-row-12 gap-6">
           {/* Sidebar - Dataset List */}
-          <div className="col-span-3 space-y-4">
+          <div className="row-span-3 space-y-4">
             <div className="bg-white rounded-lg border border-gray-200 p-4">
               <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
                 <Database className="w-5 h-5" />
                 Your Datasets
               </h2>
 
-              <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {datasets.map((dataset) => (
-                  <>
-                    <button
-                      key={dataset.id}
-                      onClick={() => setSelectedDataset(dataset)}
-                      className={`w-full text-left p-3 rounded-lg border transition-all ${
-                        selectedDataset?.id === dataset.id
-                          ? "border-blue-500 bg-blue-50"
-                          : "border-gray-200 hover:border-gray-300"
-                      }`}
-                    >
-                      <div className="font-medium text-gray-900 truncate">
-                        {dataset.name}
-                      </div>
-                      <div className="text-sm text-gray-500 mt-1">
-                        {dataset.rowCount?.toLocaleString()} rows
-                      </div>
-                      <div className="flex items-center gap-2 mt-2">
-                        <span
-                          className={`text-xs px-2 py-1 rounded ${
-                            dataset.status === "ready"
-                              ? "bg-green-100 text-green-700"
-                              : "bg-yellow-100 text-yellow-700"
-                          }`}
-                        >
-                          {dataset.status}
+                  <div
+                    key={dataset.id}
+                    className={`p-4 rounded-lg border transition-all ${
+                      selectedDataset?.id === dataset.id
+                        ? "border-blue-500 bg-blue-50"
+                        : "border-gray-200 hover:border-gray-300"
+                    }`}
+                  >
+                    {/* Dataset Info */}
+                    <div className="font-medium text-gray-900 truncate">
+                      {dataset.name}
+                    </div>
+
+                    <div className="text-sm text-gray-500 mt-1">
+                      {dataset.rowCount?.toLocaleString()} rows
+                    </div>
+
+                    <div className="flex items-center gap-2 mt-2">
+                      <span
+                        className={`text-xs px-2 py-1 rounded ${
+                          dataset.status === "ready"
+                            ? "bg-green-100 text-green-700"
+                            : "bg-yellow-100 text-yellow-700"
+                        }`}
+                      >
+                        {dataset.status}
+                      </span>
+
+                      {dataset.datasetType && (
+                        <span className="text-xs text-gray-500">
+                          {dataset.datasetType}
                         </span>
-                        {dataset.datasetType && (
-                          <span className="text-xs text-gray-500">
-                            {dataset.datasetType}
-                          </span>
-                        )}
-                      </div>
-                    </button>
+                      )}
+                    </div>
+
+                    {/* Buttons (BLOCK LEVEL) */}
                     <button
-                      key={dataset.id + 1}
+                      onClick={() => hanldeSelectedDataset(dataset)}
+                      className="w-full mt-4 p-2 text-sm rounded-md border border-gray-300 
+                   hover:bg-gray-100 transition"
+                    >
+                      Select Dataset
+                    </button>
+
+                    <button
                       onClick={() =>
                         handlePreview(+dataset.datasetId, dataset.name)
                       }
+                      className="w-full mt-2 p-2 text-sm rounded-md border border-gray-300 
+                   hover:bg-gray-100 transition"
                     >
                       Preview
                     </button>
-                  </>
+                  </div>
                 ))}
               </div>
             </div>
           </div>
 
           {/* Main Content */}
-
-          <div className="col-span-9 space-y-6">
-            {selectedDataset && (
-              <>
-                {/* Dataset Header */}
-                <div className="bg-white rounded-lg border border-gray-200 p-6">
-                  <h2 className="text-xl font-bold text-gray-900 mb-2">
-                    {selectedDataset.name}
-                  </h2>
-                  <div className="flex items-center gap-6 text-sm text-gray-600">
-                    <div>
-                      <span className="font-medium">Rows:</span>{" "}
-                      {selectedDataset.rowCount?.toLocaleString()}
-                    </div>
-                    <div>
-                      <span className="font-medium">Columns:</span>{" "}
-                      {selectedDataset.columnCount}
-                    </div>
-                    {selectedDataset.primaryMetric && (
+          {!previewDataset ? (
+            <div className="row-span-9 space-y-6">
+              {selectedDataset && (
+                <>
+                  {/* Dataset Header */}
+                  <div className="bg-white rounded-lg border border-gray-200 p-6">
+                    <h2 className="text-xl font-bold text-gray-900 mb-2">
+                      {selectedDataset.name}
+                    </h2>
+                    <div className="flex items-center gap-6 text-sm text-gray-600">
                       <div>
-                        <span className="font-medium">Primary Metric:</span>{" "}
-                        {selectedDataset.primaryMetric}
+                        <span className="font-medium">Rows:</span>{" "}
+                        {selectedDataset.rowCount?.toLocaleString()}
                       </div>
-                    )}
+                      <div>
+                        <span className="font-medium">Columns:</span>{" "}
+                        {selectedDataset.columnCount}
+                      </div>
+                      {selectedDataset.primaryMetric && (
+                        <div>
+                          <span className="font-medium">Primary Metric:</span>{" "}
+                          {selectedDataset.primaryMetric}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                {/* Auto-Generated Insights */}
-                <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-                    <TrendingUp className="w-5 h-5" />
-                    Auto-Generated Insights
-                  </h3>
+                  {/* Auto-Generated Insights */}
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                      <TrendingUp className="w-5 h-5" />
+                      Auto-Generated Insights
+                    </h3>
 
-                  <div className="grid grid-cols-1 gap-4">
-                    {insights.map((insight) => (
+                    <div className="grid grid-cols-1 gap-4">
+                      {/* {insights.map((insight) => (
                       <div
                         key={insight.id}
                         className="bg-white rounded-lg border border-gray-200 overflow-hidden"
                       >
-                        {/* <div className="p-4 border-b border-gray-200">
-                          <h4 className="font-semibold text-gray-900">
-                            {insight.title}
-                          </h4>
-                          <p className="text-sm text-gray-600 mt-1">
-                            {insight.description}
-                          </p>
-                        </div>
-                        <div className="bg-gray-50">{renderChart(insight)}</div> */}
-                        <InsightChart insight={insight} />
+                     
+                        <InsightChart insights={insight} />
                       </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Chat Interface */}
-                <div className="bg-white rounded-lg border border-gray-200">
-                  <div className="p-4 border-b border-gray-200">
-                    <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                      <MessageSquare className="w-5 h-5" />
-                      Ask Questions
-                    </h3>
+                    ))} */}
+                      <InsightChart insights={insights} />
+                    </div>
                   </div>
 
-                  {/* Chat History */}
-                  {/* <div className="p-4 space-y-4 max-h-96 overflow-y-auto">
+                  {/* Chat Interface */}
+                  <div className="bg-white rounded-lg border border-gray-200">
+                    <div className="p-4 border-b border-gray-200">
+                      <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+                        <MessageSquare className="w-5 h-5" />
+                        Ask Questions
+                      </h3>
+                    </div>
+
+                    {/* Chat History */}
+                    {/* <div className="p-4 space-y-4 max-h-96 overflow-y-auto">
                     {chatHistory.length === 0 ? (
                       <div className="text-center py-8 text-gray-500">
                         Ask a question about your data to get started
@@ -253,89 +264,89 @@ const Dashboard = () => {
                     )}
                   </div> */}
 
-                  {/* Chat Input */}
-                  <div className="p-4 border-t border-gray-200">
-                    <div className="flex gap-3">
-                      <input
-                        type="text"
-                        value={chatQuery}
-                        onChange={(e) => setChatQuery(e.target.value)}
-                        onKeyPress={(e) => e.key === "Enter" && handleQuery()}
-                        placeholder="Ask a question... (e.g., 'Show revenue trend for last 7 days')"
-                        className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                        disabled={isQuerying}
-                      />
-                      <button
-                        onClick={handleQuery}
-                        disabled={isQuerying || !chatQuery.trim()}
-                        className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
-                      >
-                        {isQuerying ? (
-                          <>
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                            Processing...
-                          </>
-                        ) : (
-                          <>
-                            <ChevronRight className="w-5 h-5" />
-                            Ask
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Quick Suggestions */}
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {[
-                        "Show revenue trend for last 7 days",
-                        "Top 10 products",
-                        "Total sales this month",
-                      ].map((suggestion) => (
+                    {/* Chat Input */}
+                    <div className="p-4 border-t border-gray-200">
+                      <div className="flex gap-3">
+                        <input
+                          type="text"
+                          value={chatQuery}
+                          onChange={(e) => setChatQuery(e.target.value)}
+                          onKeyPress={(e) => e.key === "Enter" && handleQuery()}
+                          placeholder="Ask a question... (e.g., 'Show revenue trend for last 7 days')"
+                          className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          disabled={isQuerying}
+                        />
                         <button
-                          key={suggestion}
-                          onClick={() => setChatQuery(suggestion)}
-                          className="text-xs px-3 py-1 bg-gray-100 text-gray-700 rounded-full hover:bg-gray-200 transition-colors"
+                          onClick={handleQuery}
+                          disabled={isQuerying || !chatQuery.trim()}
+                          className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
                         >
-                          {suggestion}
+                          {isQuerying ? (
+                            <>
+                              <Loader2 className="w-5 h-5 animate-spin" />
+                              Processing...
+                            </>
+                          ) : (
+                            <>
+                              <ChevronRight className="w-5 h-5" />
+                              Ask
+                            </>
+                          )}
                         </button>
-                      ))}
+                      </div>
+
+                      {/* Quick Suggestions */}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {[
+                          "Show revenue trend for last 7 days",
+                          "Top 10 products",
+                          "Total sales this month",
+                        ].map((suggestion) => (
+                          <button
+                            key={suggestion}
+                            onClick={() => setChatQuery(suggestion)}
+                            className="text-xs px-3 py-1 bg-gray-100 text-gray-700 rounded-full hover:bg-gray-200 transition-colors"
+                          >
+                            {suggestion}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </>
-            )}
+                </>
+              )}
 
-            {!selectedDataset && datasets.length === 0 && (
-              <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
-                <Upload className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-                <h3 className="text-lg font-semibold text-gray-900 mb-2">
-                  No datasets yet
-                </h3>
-                <p className="text-gray-600 mb-6">
-                  Upload your first CSV to start analyzing your data
-                </p>
-                <label className="cursor-pointer inline-block">
-                  <input
-                    type="file"
-                    accept=".csv"
-                    // onChange={handleFileUpload}
-                    className="hidden"
-                  />
-                  <div className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
-                    Upload CSV File
-                  </div>
-                </label>
-              </div>
-            )}
-          </div>
+              {!selectedDataset && datasets.length === 0 && (
+                <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
+                  <Upload className="w-16 h-16 text-gray-400 mx-auto mb-4" />
+                  <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                    No datasets yet
+                  </h3>
+                  <p className="text-gray-600 mb-6">
+                    Upload your first CSV to start analyzing your data
+                  </p>
+                  <label className="cursor-pointer inline-block">
+                    <input
+                      type="file"
+                      accept=".csv"
+                      // onChange={handleFileUpload}
+                      className="hidden"
+                    />
+                    <div className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                      Upload CSV File
+                    </div>
+                  </label>
+                </div>
+              )}
+            </div>
+          ) : (
+            <DatasetPreview
+              datasetId={previewDataset.id}
+              datasetName={previewDataset.name}
+            />
+          )}
         </div>
       </div>
-      {previewDataset && (
-        <DatasetPreview
-          datasetId={previewDataset.id}
-          datasetName={previewDataset.name}
-        />
-      )}
     </div>
   );
 };
