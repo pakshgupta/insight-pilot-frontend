@@ -31,11 +31,11 @@ class ApiService {
     const formData = new FormData();
     formData.append("file", file);
 
-    const response = await fetch(`${API_BASE_URL}/datasets/upload`, {
+    const response = await fetch("http://localhost:5000/api/v1/files/upload", {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-      },
+      // headers: {
+      //   Authorization: `Bearer ${this.token}`,
+      // },
       body: formData,
     });
 
@@ -109,7 +109,7 @@ class ApiService {
   // ─────────────────────────────────────────────────────────────────────────
 
   async askQuery(datasetId, query) {
-    const response = await fetch(`${API_BASE_URL}/queries/ask`, {
+    const response = await fetch(`http://localhost:5000/api/v1/queries/ask`, {
       method: "POST",
       headers: this.getHeaders(),
       body: JSON.stringify({
@@ -117,7 +117,7 @@ class ApiService {
         query,
       }),
     });
-
+    console.log("Response from askQuery:", response);
     if (!response.ok) {
       const error = await response.json();
       throw new Error(error.error || "Query failed");

@@ -8,22 +8,26 @@ import {
   Upload,
 } from "lucide-react";
 import { useState } from "react";
+import { useChat } from "../hooks/useChats";
 import { useDatasets } from "../hooks/useDatasets";
 import { useInsights } from "../hooks/useInsights";
 import DatasetPreview from "./DatasetPreview";
 import InsightChart from "./InsightChart";
+import { ResultCard } from "./ResultCard";
 
 // Mock API calls - Replace with your actual API
 const API_BASE_URL = "http://localhost:3000/api";
 
 const Dashboard = () => {
   // const [datasets, setDatasets] = useState([]);
-  const { datasets } = useDatasets();
+  const { datasets, uploadDataset } = useDatasets();
   const [selectedDataset, setSelectedDataset] = useState(null);
   const { insights } = useInsights(selectedDataset?.datasetId);
+  // const { chatHistory, askQuery } = useChat(selectedDataset?.datasetId);
+  const { askQuery } = useChat(selectedDataset?.datasetId);
   const [isUploading] = useState(false);
   const [chatQuery, setChatQuery] = useState("");
-  const [chatHistory, setChatHistory] = useState([]);
+  const [latestChat, setLatestChat] = useState(null);
   const [isQuerying, setIsQuerying] = useState(false);
   const [previewDataset, setPreviewDataset] = useState(null);
 
@@ -32,25 +36,10 @@ const Dashboard = () => {
 
     setIsQuerying(true);
     try {
-      // Replace with actual API call
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-
-      const newResponse = {
-        id: Date.now().toString(),
-        query: chatQuery,
-        response: {
-          summary: "Based on your query, here are the results...",
-          chart_type: "bar",
-          data: [
-            { label: "Item 1", value: 150 },
-            { label: "Item 2", value: 230 },
-            { label: "Item 3", value: 180 },
-          ],
-        },
-        timestamp: new Date().toISOString(),
-      };
-
-      setChatHistory([...chatHistory, newResponse]);
+      const response = await askQuery(chatQuery);
+      if (response) {
+        setLatestChat(response);
+      }
       setChatQuery("");
     } catch (error) {
       console.error("Query failed:", error);
@@ -68,6 +57,12 @@ const Dashboard = () => {
     setPreviewDataset(null);
   };
 
+  const handleFileUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    await uploadDataset(file);
+  };
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
@@ -83,7 +78,7 @@ const Dashboard = () => {
               <input
                 type="file"
                 accept=".csv"
-                // onChange={handleFileUpload}
+                onChange={(e) => handleFileUpload(e)}
                 className="hidden"
                 disabled={isUploading}
               />
@@ -232,37 +227,42 @@ const Dashboard = () => {
 
                     {/* Chat History */}
                     {/* <div className="p-4 space-y-4 max-h-96 overflow-y-auto">
-                    {chatHistory.length === 0 ? (
-                      <div className="text-center py-8 text-gray-500">
-                        Ask a question about your data to get started
-                      </div>
-                    ) : (
-                      chatHistory.map((chat) => (
-                        <div key={chat.id} className="space-y-3">
-                          <div className="flex justify-end">
-                            <div className="bg-blue-600 text-white px-4 py-2 rounded-lg max-w-md">
-                              {chat.query}
-                            </div>
-                          </div>
-                          <div className="flex justify-start">
-                            <div className="bg-gray-100 px-4 py-2 rounded-lg max-w-2xl">
-                              <p className="text-gray-900 mb-3">
-                                {chat.response.summary}
-                              </p>
-                              {chat.response.data && (
-                                <div className="bg-white rounded p-3 border border-gray-200">
-                                  {renderChart({
-                                    chartType: chat.response.chartType,
-                                    data: chat.response.data,
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                          </div>
+                      {chatHistory.length === 0 ? (
+                        <div className="text-center py-8 text-gray-500">
+                          Ask a question about your data to get started
                         </div>
-                      ))
-                    )}
-                  </div> */}
+                      ) : (
+                        chatHistory.map((chat) => (
+                          // <div key={chat.id} className="space-y-3">
+                          //   <div className="flex justify-end">
+                          //     <div className="bg-blue-600 text-white px-4 py-2 rounded-lg max-w-md">
+                          //       {chat.query}
+                          //     </div>
+                          //   </div>
+                          //   <div className="flex justify-start">
+                          //     <div className="bg-gray-100 px-4 py-2 rounded-lg max-w-2xl">
+                          //       <p className="text-gray-900 mb-3">
+                          //         {chat.response.summary}
+                          //       </p>
+                          //       {chat.response.data && (
+                          //         <div className="bg-white rounded p-3 border border-gray-200">
+                          //           {renderChart({
+                          //             chartType: chat.response.chartType,
+                          //             data: chat.response.data,
+                          //           })}
+                          //         </div>
+                          //       )}
+                          //     </div>
+                          //   </div>
+                          // </div>
+                          <ChatHistory
+                            item={chat}
+                            onSelect={chat.id}
+                            activeId={chat.id}
+                          />
+                        ))
+                      )}
+                    </div> */}
 
                     {/* Chat Input */}
                     <div className="p-4 border-t border-gray-200">
@@ -312,6 +312,7 @@ const Dashboard = () => {
                         ))}
                       </div>
                     </div>
+                    {latestChat && <ResultCard result={latestChat} />}
                   </div>
                 </>
               )}
@@ -329,7 +330,7 @@ const Dashboard = () => {
                     <input
                       type="file"
                       accept=".csv"
-                      // onChange={handleFileUpload}
+                      onChange={(e) => handleFileUpload(e)}
                       className="hidden"
                     />
                     <div className="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
