@@ -14,13 +14,13 @@ export const useDatasets = () => {
       // setDatasets(response.data || []);
       setDatasets(
         response.data.map((item) => ({
-          id: item._id,
+          id: item.id,
           name: item.name,
-          datasetId: item.datasetId,
+          // datasetId: item.datasetId,
           datasetType: item.datasetType,
           status: item.status,
-          rowCount: item.stats.rowCount,
-          columnCount: item.tableSchema.columnCount,
+          rowCount: item.file_size_bytes,
+          // columnCount: item.tableSchema.columnCount,
         })),
       );
 

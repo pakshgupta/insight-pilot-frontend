@@ -13,6 +13,9 @@ export default function DatasetPreview({ datasetId, datasetName }) {
       try {
         const res = await fetch(
           `http://localhost:5000/api/v1/files/datasets/${datasetId}/preview`,
+          {
+            credentials: "include", // 👈 send cookies
+          },
         );
 
         if (!res.ok) throw new Error("Failed to load preview");

@@ -33,6 +33,8 @@ class ApiService {
 
     const response = await fetch("http://localhost:5000/api/v1/files/upload", {
       method: "POST",
+      credentials: "include", // 👈 send cookies
+
       // headers: {
       //   Authorization: `Bearer ${this.token}`,
       // },
@@ -51,7 +53,9 @@ class ApiService {
     // const response = await fetch(`${API_BASE_URL}/datasets`, {
     //   headers: this.getHeaders(),
     // });
-    const response = await fetch("http://localhost:5000/api/v1/files/");
+    const response = await fetch("http://localhost:5000/api/v1/files/", {
+      credentials: "include", // 👈 send cookies
+    });
 
     if (!response.ok) {
       throw new Error("Failed to fetch datasets");
@@ -79,6 +83,9 @@ class ApiService {
     const response = await fetch(
       // `${API_BASE_URL}/datasets/${datasetId}/insights`,
       `http://localhost:5000/api/v1/files/datasets/${datasetId}/insights`,
+      {
+        credentials: "include", // 👈 send cookies
+      },
       // {
       //   headers: this.getHeaders(),
       // },
@@ -116,6 +123,7 @@ class ApiService {
         datasetId,
         query,
       }),
+      credentials: "include",
     });
     console.log("Response from askQuery:", response);
     if (!response.ok) {
