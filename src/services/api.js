@@ -1,5 +1,4 @@
-const API_BASE_URL =
-  import.meta.env.VITE_REACT_APP_API_URL || "http://localhost:3000/api";
+const API_BASE_URL = "http://localhost:5000/api/v1";
 
 class ApiService {
   constructor() {
@@ -139,6 +138,7 @@ class ApiService {
       `${API_BASE_URL}/queries/suggestions/${datasetId}`,
       {
         headers: this.getHeaders(),
+        credentials: "include",
       },
     );
 
@@ -154,6 +154,7 @@ class ApiService {
       `${API_BASE_URL}/queries/history/${datasetId}?limit=${limit}`,
       {
         headers: this.getHeaders(),
+        credentials: "include",
       },
     );
 
@@ -168,6 +169,7 @@ class ApiService {
     const response = await fetch(`${API_BASE_URL}/queries/rerun/${queryId}`, {
       method: "POST",
       headers: this.getHeaders(),
+      credentials: "include",
     });
 
     if (!response.ok) {
@@ -184,6 +186,7 @@ class ApiService {
         method: "POST",
         headers: this.getHeaders(),
         body: JSON.stringify({ rating, feedback }),
+        credentials: "include",
       },
     );
 

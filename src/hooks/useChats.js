@@ -1,56 +1,67 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "../services/api.js";
 
 export const useChat = (datasetId) => {
   const [chatHistory, setChatHistory] = useState([]);
   const [isQuerying, setIsQuerying] = useState(false);
-  // const [suggestions, setSuggestions] = useState([]);
+  const [suggestions, setSuggestions] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
   // Load chat history
-  // useEffect(() => {
-  //   if (!datasetId) return;
+  useEffect(() => {
+    if (!datasetId) return;
 
-  //   const loadHistory = async () => {
-  //     try {
-  //       const response = await api.getQueryHistory(datasetId);
+    const loadHistory = async () => {
+      try {
+        setLoadingHistory(true);
+        const response = await api.getQueryHistory(datasetId);
 
-  //       // Convert query history to chat format
-  //       const formattedHistory = response.history.map((h) => ({
-  //         id: h.id,
-  //         query: h.natural_language_query,
-  //         response: {
-  //           sql: h.generated_sql,
-  //           chartType: h.chart_type,
-  //           executionTime: h.execution_time_ms,
-  //           // Note: You'll need to store actual results in query_history table
-  //         },
-  //         timestamp: h.created_at,
-  //       }));
+        // Convert query history to chat format
+        const formattedHistory = response.history.map((h) => ({
+          id: h.id,
+          query: h.natural_language_query,
+          response: {
+            sql: h.generated_sql,
+            chartType: h.chart_type,
+            executionTime: h.execution_time_ms,
+            rowCount: h.rows_returned,
+            success: h.execution_status,
+            data: h.result_data,
+            summary: h.summary,
+          },
+          timestamp: h.created_at,
+        }));
 
-  //       setChatHistory(formattedHistory);
-  //     } catch (err) {
-  //       console.error("Failed to load chat history:", err);
-  //     }
-  //   };
+        setChatHistory(formattedHistory);
+        setLoadingHistory(false);
+      } catch (err) {
+        setLoadingHistory(false);
+        console.error("Failed to load chat history:", err);
+      }
+    };
 
-  //   loadHistory();
-  // }, [datasetId]);
+    loadHistory();
+  }, [datasetId]);
 
   // // Load suggestions
-  // useEffect(() => {
-  //   if (!datasetId) return;
+  useEffect(() => {
+    if (!datasetId) return;
 
-  //   const loadSuggestions = async () => {
-  //     try {
-  //       const response = await api.getQuerySuggestions(datasetId);
-  //       setSuggestions(response.suggestions || []);
-  //     } catch (err) {
-  //       console.error("Failed to load suggestions:", err);
-  //     }
-  //   };
+    const loadSuggestions = async () => {
+      try {
+        setLoadingSuggestions(true);
+        const response = await api.getQuerySuggestions(datasetId);
+        setSuggestions(response.suggestions || []);
+        setLoadingSuggestions(false);
+      } catch (err) {
+        setLoadingSuggestions(false);
+        console.error("Failed to load suggestions:", err);
+      }
+    };
 
-  //   loadSuggestions();
-  // }, [datasetId]);
+    loadSuggestions();
+  }, [datasetId]);
 
   const askQuery = useCallback(
     async (query) => {
@@ -110,5 +121,8 @@ export const useChat = (datasetId) => {
     isQuerying,
     askQuery,
     clearHistory,
+    suggestions,
+    loadingHistory,
+    loadingSuggestions,
   };
 };
