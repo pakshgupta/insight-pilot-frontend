@@ -4,6 +4,7 @@ import {
   Lightbulb,
   Loader2,
   MessageSquare,
+  RefreshCw,
   Star,
   TrendingUp,
 } from "lucide-react";
