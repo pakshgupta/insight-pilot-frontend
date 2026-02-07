@@ -57,10 +57,6 @@ const TabNavigation = ({
     try {
       const response = await fetch(`${API_BASE_URL}/rerun/${queryId}`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-        },
         credentials: "include",
       });
       const data = await response.json();
@@ -80,7 +76,7 @@ const TabNavigation = ({
     return `${(ms / 1000).toFixed(2)}s`;
   };
 
-  const API_BASE_URL = "http://localhost:3000/api/v1/queries";
+  const API_BASE_URL = `${import.meta.env.VITE_API_URL}/queries`;
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm">

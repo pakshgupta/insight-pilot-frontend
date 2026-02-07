@@ -19,7 +19,8 @@ export const useDatasets = () => {
           // datasetId: item.datasetId,
           datasetType: item.datasetType,
           status: item.status,
-          rowCount: item.file_size_bytes,
+          rowCount: item.row_count,
+          fileSize: item.file_size_bytes,
           // columnCount: item.tableSchema.columnCount,
         })),
       );

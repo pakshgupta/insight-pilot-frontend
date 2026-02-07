@@ -11,10 +11,6 @@ const DatasetHeaderCard = ({ selectedDataset }) => {
               <span className="font-medium">Rows:</span>{" "}
               {selectedDataset.rowCount?.toLocaleString()}
             </div>
-            <div>
-              <span className="font-medium">Columns:</span>{" "}
-              {selectedDataset.columnCount}
-            </div>
             {selectedDataset.primaryMetric && (
               <div>
                 <span className="font-medium">Primary Metric:</span>{" "}

@@ -1,11 +1,14 @@
 import { BarChart3, Loader2, Upload } from "lucide-react";
 import { useNavigate } from "react-router";
+import { useAuthContext } from "../contexts/AuthContext";
 
 const Header = ({ isUploading, handleFileUpload }) => {
   const navigate = useNavigate();
-
-  const handleLogin = () => {
-    navigate("/login");
+  const { setUser } = useAuthContext();
+  const handleLogout = () => {
+    setUser(null);
+    localStorage.removeItem("insightpilot_user");
+    navigate("/");
   };
 
   return (
@@ -46,10 +49,10 @@ const Header = ({ isUploading, handleFileUpload }) => {
             </label>
 
             <button
-              onClick={handleLogin}
+              onClick={handleLogout}
               className="px-4 py-2 text-gray-700 hover:text-gray-900 font-medium transition-colors"
             >
-              Login
+              Logout
             </button>
           </div>
         </div>

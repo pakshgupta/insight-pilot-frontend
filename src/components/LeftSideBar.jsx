@@ -1,4 +1,5 @@
 import { Database, Upload } from "lucide-react";
+import { formatFileSize } from "../utils/helper";
 
 const LeftSideBar = ({
   datasets,
@@ -24,7 +25,7 @@ const LeftSideBar = ({
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
         <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
           <Database className="w-5 h-5 text-blue-600" />
-          Your Datasets
+          Datasets
         </h2>
 
         <div className="space-y-3 max-h-[calc(100vh-240px)] overflow-y-auto">
@@ -43,6 +44,9 @@ const LeftSideBar = ({
               </div>
               <div className="text-xs text-gray-500 mt-1">
                 {dataset.rowCount?.toLocaleString()} rows
+              </div>{" "}
+              <div className="text-xs text-gray-500 mt-1">
+                {formatFileSize(dataset?.fileSize)}
               </div>
               <div className="flex items-center gap-2 mt-2">
                 <span

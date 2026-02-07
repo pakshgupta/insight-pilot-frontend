@@ -12,7 +12,7 @@ export default function DatasetPreview({ datasetId, datasetName }) {
     const fetchPreview = async () => {
       try {
         const res = await fetch(
-          `http://localhost:5000/api/v1/files/datasets/${datasetId}/preview`,
+          `${import.meta.env.VITE_API_URL}/files/datasets/${datasetId}/preview`,
           {
             credentials: "include", // 👈 send cookies
           },

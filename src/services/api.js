@@ -1,4 +1,4 @@
-const API_BASE_URL = "http://localhost:5000/api/v1";
+const API_BASE_URL = import.meta.env.VITE_API_URL;
 
 class ApiService {
   constructor() {
@@ -30,15 +30,18 @@ class ApiService {
     const formData = new FormData();
     formData.append("file", file);
 
-    const response = await fetch("http://localhost:5000/api/v1/files/upload", {
-      method: "POST",
-      credentials: "include", // 👈 send cookies
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/files/upload`,
+      {
+        method: "POST",
+        credentials: "include", // 👈 send cookies
 
-      // headers: {
-      //   Authorization: `Bearer ${this.token}`,
-      // },
-      body: formData,
-    });
+        // headers: {
+        //   Authorization: `Bearer ${this.token}`,
+        // },
+        body: formData,
+      },
+    );
 
     if (!response.ok) {
       const error = await response.json();
@@ -52,7 +55,7 @@ class ApiService {
     // const response = await fetch(`${API_BASE_URL}/datasets`, {
     //   headers: this.getHeaders(),
     // });
-    const response = await fetch("http://localhost:5000/api/v1/files/", {
+    const response = await fetch(`${import.meta.env.VITE_API_URL}/files/`, {
       credentials: "include", // 👈 send cookies
     });
 
@@ -81,7 +84,7 @@ class ApiService {
   async getDatasetInsights(datasetId) {
     const response = await fetch(
       // `${API_BASE_URL}/datasets/${datasetId}/insights`,
-      `http://localhost:5000/api/v1/files/datasets/${datasetId}/insights`,
+      `${import.meta.env.VITE_API_URL}/files/datasets/${datasetId}/insights`,
       {
         credentials: "include", // 👈 send cookies
       },
@@ -115,15 +118,18 @@ class ApiService {
   // ─────────────────────────────────────────────────────────────────────────
 
   async askQuery(datasetId, query) {
-    const response = await fetch(`http://localhost:5000/api/v1/queries/ask`, {
-      method: "POST",
-      headers: this.getHeaders(),
-      body: JSON.stringify({
-        datasetId,
-        query,
-      }),
-      credentials: "include",
-    });
+    const response = await fetch(
+      `${import.meta.env.VITE_API_URL}/queries/ask`,
+      {
+        method: "POST",
+        headers: this.getHeaders(),
+        body: JSON.stringify({
+          datasetId,
+          query,
+        }),
+        credentials: "include",
+      },
+    );
     console.log("Response from askQuery:", response);
     if (!response.ok) {
       const error = await response.json();
