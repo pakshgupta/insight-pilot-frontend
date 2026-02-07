@@ -1,7 +1,7 @@
 import { Star, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useDatasets } from "../hooks/useDatasets";
-import DatasetHeaderCard from "./DataSetHeaderCard";
+import DatasetHeaderCard from "./DatasetHeaderCard";
 import DatasetPreview from "./DatasetPreview";
 import Header from "./Header";
 import LeftSideBar from "./LeftSideBar";
