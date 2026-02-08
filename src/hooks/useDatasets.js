@@ -10,7 +10,6 @@ export const useDatasets = () => {
     try {
       setLoading(true);
       const response = await api.getDatasets();
-      console.log("thsis is respnse", response.data);
       // setDatasets(response.data || []);
       setDatasets(
         response.data.map((item) => ({
