@@ -1,3 +1,4 @@
+import { useInsightsContext } from "../contexts/InsightsContext";
 import ChartSection from "./ChartSection";
 import FooterActions from "./FooterSection";
 import SummarySection from "./SummarySection";
@@ -37,8 +38,12 @@ export function ResultCard({ result }) {
   //   confidence: 0.92,
   // };
   console.log("This is the reuslt", result);
+  const { addInsight } = useInsightsContext();
   return (
-    <div className="rounded-2xl border bg-white p-6 space-y-6">
+    <div
+      className="rounded-2xl border bg-white p-6 space-y-6"
+      id={`chart-export-${result.id}`}
+    >
       {result?.query}
       <SummarySection summary={result?.summary} />
       <ChartSection
@@ -47,6 +52,14 @@ export function ResultCard({ result }) {
       />
       {/* <TableSection table={result.table} /> */}
       <FooterActions explainability={result?.executionFlow} />
+      <div className="flex gap-3">
+        <button
+          onClick={() => addInsight(result)}
+          className="px-4 py-2 bg-black text-white rounded-lg"
+        >
+          Save Insight
+        </button>
+      </div>
     </div>
   );
 }

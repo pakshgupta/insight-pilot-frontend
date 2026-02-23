@@ -7,6 +7,7 @@ import Register from "./components/Register";
 import { useAuthContext } from "./contexts/AuthContext";
 import AuthContextProvider from "./contexts/AuthContextProvider";
 import DatasetsContextProvider from "./contexts/DatasetsContextProvider";
+import { InsightsProvider } from "./contexts/InsightContextProvider";
 
 // Wrapper for auth routing
 const RootRoute = () => {
@@ -22,14 +23,16 @@ const App = () => {
     <BrowserRouter>
       <AuthContextProvider>
         <DatasetsContextProvider>
-          <Routes>
-            {/* Login */}
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
+          <InsightsProvider>
+            <Routes>
+              {/* Login */}
+              <Route path="/login" element={<Login />} />
+              <Route path="/register" element={<Register />} />
 
-            {/* Root */}
-            <Route path="/*" element={<RootRoute />} />
-          </Routes>
+              {/* Root */}
+              <Route path="/*" element={<RootRoute />} />
+            </Routes>
+          </InsightsProvider>
         </DatasetsContextProvider>
       </AuthContextProvider>
     </BrowserRouter>
