@@ -35,6 +35,8 @@ const TabNavigation = ({
     loadingSuggestions,
   } = useChat(selectedDataset?.id);
 
+  const API_BASE_URL = `${import.meta.env.VITE_API_URL}/queries`;
+
   const handleQuery = async () => {
     if (!chatQuery.trim() || !selectedDataset) return;
 
@@ -76,10 +78,16 @@ const TabNavigation = ({
     return `${(ms / 1000).toFixed(2)}s`;
   };
 
-  const API_BASE_URL = `${import.meta.env.VITE_API_URL}/queries`;
+  // ── Derive secondary dimension from dataset metadata so DrillDownTopNChart
+  //    knows what to break down into when a bar is clicked.
+  //    selectedDataset.businessContext is populated by the upload response.
+  const secondaryDimension =
+    insights?.find((i) => i.insight_type === "multi_dimensional")?.metadata
+      ?.stackBy ?? null;
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm">
+      {/* Tab bar — unchanged */}
       <div className="border-b border-gray-200 px-6">
         <div className="flex gap-6">
           <button
@@ -131,10 +139,19 @@ const TabNavigation = ({
 
       {/* Tab Content */}
       <div className="p-6">
-        {/* Insights Tab */}
+        {/* ── Insights Tab ── */}
         {activeTab === "insights" && (
           <div className="space-y-4">
-            <InsightChart insights={insights} />
+            {/*
+              UPDATED: now passes datasetId and secondaryDimension so
+              InsightChart can enable drill-down on Top N charts and
+              render the new AnomalyChart / ForecastChart components.
+            */}
+            <InsightChart
+              insights={insights}
+              datasetId={selectedDataset?.id}
+              secondaryDimension={secondaryDimension}
+            />
 
             {insights && insights.length === 0 && (
               <div className="text-center py-12 text-gray-500">
@@ -148,10 +165,9 @@ const TabNavigation = ({
           </div>
         )}
 
-        {/* Chat Tab */}
+        {/* ── Chat Tab — unchanged ── */}
         {activeTab === "chat" && (
           <div className="space-y-6">
-            {/* Suggestions Panel */}
             {!loadingSuggestions && suggestions.length > 0 && (
               <div className="bg-gradient-to-r from-amber-50 to-orange-50 rounded-lg p-4 border border-amber-200">
                 <h4 className="font-medium text-gray-900 mb-3 flex items-center gap-2">
@@ -181,7 +197,6 @@ const TabNavigation = ({
               </div>
             )}
 
-            {/* Chat Input */}
             <div className="space-y-3">
               <div className="flex gap-3">
                 <input
@@ -213,7 +228,6 @@ const TabNavigation = ({
               </div>
             </div>
 
-            {/* Latest Result */}
             {latestChat && (
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
@@ -242,7 +256,7 @@ const TabNavigation = ({
           </div>
         )}
 
-        {/* History Tab */}
+        {/* ── History Tab — unchanged ── */}
         {activeTab === "history" && (
           <div className="space-y-3">
             {loadingHistory ? (
@@ -255,15 +269,11 @@ const TabNavigation = ({
                   key={item.id}
                   className="group bg-white rounded-xl border border-gray-200 hover:border-gray-300 hover:shadow-sm transition-all"
                 >
-                  {/* HEADER */}
                   <div className="p-4 flex items-start justify-between gap-4">
                     <div className="flex-1 min-w-0">
-                      {/* Query */}
                       <p className="text-sm font-semibold text-gray-900 leading-snug">
                         {item.query}
                       </p>
-
-                      {/* Badges */}
                       <div className="flex flex-wrap items-center gap-2 mt-2">
                         <span
                           className={`px-2 py-0.5 text-xs rounded-full font-medium ${
@@ -274,7 +284,6 @@ const TabNavigation = ({
                         >
                           {item.response?.success}
                         </span>
-
                         {item.response?.chartType && (
                           <span className="px-2 py-0.5 text-xs rounded-full bg-blue-100 text-blue-700">
                             {item.response.chartType}
@@ -282,8 +291,6 @@ const TabNavigation = ({
                         )}
                       </div>
                     </div>
-
-                    {/* Re-run */}
                     <button
                       onClick={() => handleRerunQuery(item.id)}
                       disabled={isQuerying}
@@ -294,27 +301,23 @@ const TabNavigation = ({
                     </button>
                   </div>
 
-                  {/* META INFO */}
                   <div className="px-4 pb-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs text-gray-600">
                     <div className="flex items-center gap-1">
                       <Clock className="w-3 h-3" />
                       {formatExecutionTime(item.response?.executionTime)}
                     </div>
-
                     <div>
                       Rows:{" "}
                       <span className="font-medium text-gray-800">
                         {item.response?.rowCount ?? 0}
                       </span>
                     </div>
-
                     <div>
                       SQL:{" "}
                       <span className="font-medium text-gray-800">
                         {item.response?.sql ? "Generated" : "—"}
                       </span>
                     </div>
-
                     <div className="text-gray-400">
                       {new Date(item.timestamp).toLocaleString()}
                     </div>
@@ -322,13 +325,9 @@ const TabNavigation = ({
 
                   {item.response?.sql && (
                     <details className="px-4 pb-4">
-                      {/* <summary className="hidden" /> */}
-                      {/* trigger already above */}
                       <div className="relative mt-2 rounded-lg border border-gray-800 bg-gray-950">
-                        {/* Header */}
                         <div className="flex items-center justify-between px-3 py-1.5 text-[11px] text-gray-400 bg-gray-900">
                           <span className="font-mono">generated_query.sql</span>
-
                           <button
                             onClick={() =>
                               navigator.clipboard.writeText(item.response.sql)
@@ -338,8 +337,6 @@ const TabNavigation = ({
                             Copy
                           </button>
                         </div>
-
-                        {/* Code */}
                         <code className="block max-h-40 overflow-auto whitespace-pre text-xs font-mono text-gray-100 p-3 leading-relaxed">
                           {item.response.sql}
                         </code>
@@ -347,7 +344,6 @@ const TabNavigation = ({
                     </details>
                   )}
 
-                  {/* SUMMARY (Optional but 🔥) */}
                   {item.response?.summary && (
                     <div className="border-t border-gray-100 px-4 py-3 text-sm text-gray-700 bg-gray-50 rounded-b-xl">
                       <span className="font-medium text-gray-900">
