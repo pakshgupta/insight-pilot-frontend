@@ -2,24 +2,151 @@ const API_BASE_URL = import.meta.env.VITE_API_URL;
 
 class ApiService {
   constructor() {
-    this.token = localStorage.getItem("authToken");
+    this.isRefreshing = false;
+    this.failedQueue = [];
   }
 
-  setAuthToken(token) {
-    this.token = token;
-    localStorage.setItem("authToken", token);
+  processQueue(error, token = null) {
+    this.failedQueue.forEach((prom) => {
+      if (error) {
+        prom.reject(error);
+      } else {
+        prom.resolve(token);
+      }
+    });
+
+    this.failedQueue = [];
   }
 
-  getHeaders() {
-    const headers = {
-      "Content-Type": "application/json",
-    };
+  async refreshAccessToken() {
+    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+    });
 
-    if (this.token) {
-      headers["Authorization"] = `Bearer ${this.token}`;
+    if (!response.ok) {
+      throw new Error("Token refresh failed");
     }
 
-    return headers;
+    return await response.json();
+  }
+
+  async fetchWithAuth(url, options = {}) {
+    const config = {
+      ...options,
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers,
+      },
+    };
+
+    let response = await fetch(url, config);
+
+    // If we get a 401, try to refresh the token
+    if (response.status === 401) {
+      if (this.isRefreshing) {
+        // Wait for the refresh to complete
+        return new Promise((resolve, reject) => {
+          this.failedQueue.push({ resolve, reject });
+        })
+          .then(() => {
+            return fetch(url, config);
+          })
+          .catch((err) => {
+            return Promise.reject(err);
+          });
+      }
+
+      this.isRefreshing = true;
+
+      try {
+        await this.refreshAccessToken();
+        this.processQueue(null);
+        this.isRefreshing = false;
+
+        // Retry the original request
+        response = await fetch(url, config);
+      } catch (refreshError) {
+        this.processQueue(refreshError, null);
+        this.isRefreshing = false;
+
+        // Redirect to login
+        window.dispatchEvent(new CustomEvent("auth:logout"));
+        throw refreshError;
+      }
+    }
+
+    return response;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // AUTH ENDPOINTS
+  // ─────────────────────────────────────────────────────────────────────────
+
+  async verifyAuth() {
+    try {
+      const response = await this.fetchWithAuth(`${API_BASE_URL}/auth/verify`, {
+        method: "GET",
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error("Auth verification failed:", error);
+      return null;
+    }
+  }
+
+  async login(email, password) {
+    const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email, password }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || "Login failed");
+    }
+
+    return await response.json();
+  }
+
+  async register(username, email, password) {
+    const response = await fetch(`${API_BASE_URL}/auth/register`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ username, email, password }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || "Registration failed");
+    }
+
+    return await response.json();
+  }
+
+  async logout() {
+    const response = await this.fetchWithAuth(`${API_BASE_URL}/auth/logout`, {
+      method: "POST",
+    });
+
+    if (!response.ok) {
+      throw new Error("Logout failed");
+    }
+
+    return await response.json();
   }
 
   // ─────────────────────────────────────────────────────────────────────────
@@ -30,18 +157,11 @@ class ApiService {
     const formData = new FormData();
     formData.append("file", file);
 
-    const response = await fetch(
-      `${import.meta.env.VITE_API_URL}/files/upload`,
-      {
-        method: "POST",
-        credentials: "include", // 👈 send cookies
-
-        // headers: {
-        //   Authorization: `Bearer ${this.token}`,
-        // },
-        body: formData,
-      },
-    );
+    const response = await this.fetchWithAuth(`${API_BASE_URL}/files/upload`, {
+      method: "POST",
+      headers: {}, // Let browser set Content-Type for FormData
+      body: formData,
+    });
 
     if (!response.ok) {
       const error = await response.json();
@@ -52,12 +172,7 @@ class ApiService {
   }
 
   async getDatasets() {
-    // const response = await fetch(`${API_BASE_URL}/datasets`, {
-    //   headers: this.getHeaders(),
-    // });
-    const response = await fetch(`${import.meta.env.VITE_API_URL}/files/`, {
-      credentials: "include", // 👈 send cookies
-    });
+    const response = await this.fetchWithAuth(`${API_BASE_URL}/files/`);
 
     if (!response.ok) {
       throw new Error("Failed to fetch datasets");
@@ -67,11 +182,8 @@ class ApiService {
   }
 
   async getDatasetMetadata(datasetId) {
-    const response = await fetch(
+    const response = await this.fetchWithAuth(
       `${API_BASE_URL}/datasets/${datasetId}/metadata`,
-      {
-        headers: this.getHeaders(),
-      },
     );
 
     if (!response.ok) {
@@ -82,15 +194,8 @@ class ApiService {
   }
 
   async getDatasetInsights(datasetId) {
-    const response = await fetch(
-      // `${API_BASE_URL}/datasets/${datasetId}/insights`,
-      `${import.meta.env.VITE_API_URL}/files/datasets/${datasetId}/insights`,
-      {
-        credentials: "include", // 👈 send cookies
-      },
-      // {
-      //   headers: this.getHeaders(),
-      // },
+    const response = await this.fetchWithAuth(
+      `${API_BASE_URL}/files/datasets/${datasetId}/insights`,
     );
 
     if (!response.ok) {
@@ -101,10 +206,12 @@ class ApiService {
   }
 
   async deleteDataset(datasetId) {
-    const response = await fetch(`${API_BASE_URL}/datasets/${datasetId}`, {
-      method: "DELETE",
-      headers: this.getHeaders(),
-    });
+    const response = await this.fetchWithAuth(
+      `${API_BASE_URL}/datasets/${datasetId}`,
+      {
+        method: "DELETE",
+      },
+    );
 
     if (!response.ok) {
       throw new Error("Failed to delete dataset");
@@ -118,19 +225,14 @@ class ApiService {
   // ─────────────────────────────────────────────────────────────────────────
 
   async askQuery(datasetId, query) {
-    const response = await fetch(
-      `${import.meta.env.VITE_API_URL}/queries/ask`,
-      {
-        method: "POST",
-        headers: this.getHeaders(),
-        body: JSON.stringify({
-          datasetId,
-          query,
-        }),
-        credentials: "include",
-      },
-    );
-    console.log("Response from askQuery:", response);
+    const response = await this.fetchWithAuth(`${API_BASE_URL}/queries/ask`, {
+      method: "POST",
+      body: JSON.stringify({
+        datasetId,
+        query,
+      }),
+    });
+
     if (!response.ok) {
       const error = await response.json();
       throw new Error(error.error || "Query failed");
@@ -140,12 +242,8 @@ class ApiService {
   }
 
   async getQuerySuggestions(datasetId) {
-    const response = await fetch(
+    const response = await this.fetchWithAuth(
       `${API_BASE_URL}/queries/suggestions/${datasetId}`,
-      {
-        headers: this.getHeaders(),
-        credentials: "include",
-      },
     );
 
     if (!response.ok) {
@@ -156,12 +254,8 @@ class ApiService {
   }
 
   async getQueryHistory(datasetId, limit = 20) {
-    const response = await fetch(
+    const response = await this.fetchWithAuth(
       `${API_BASE_URL}/queries/history/${datasetId}?limit=${limit}`,
-      {
-        headers: this.getHeaders(),
-        credentials: "include",
-      },
     );
 
     if (!response.ok) {
@@ -172,11 +266,12 @@ class ApiService {
   }
 
   async rerunQuery(queryId) {
-    const response = await fetch(`${API_BASE_URL}/queries/rerun/${queryId}`, {
-      method: "POST",
-      headers: this.getHeaders(),
-      credentials: "include",
-    });
+    const response = await this.fetchWithAuth(
+      `${API_BASE_URL}/queries/rerun/${queryId}`,
+      {
+        method: "POST",
+      },
+    );
 
     if (!response.ok) {
       throw new Error("Failed to rerun query");
@@ -186,13 +281,11 @@ class ApiService {
   }
 
   async submitFeedback(queryId, rating, feedback) {
-    const response = await fetch(
+    const response = await this.fetchWithAuth(
       `${API_BASE_URL}/queries/feedback/${queryId}`,
       {
         method: "POST",
-        headers: this.getHeaders(),
         body: JSON.stringify({ rating, feedback }),
-        credentials: "include",
       },
     );
 

@@ -47,7 +47,7 @@ const Dashboard = () => {
     const intervalId = setInterval(
       async () => {
         try {
-          await fetch(`${import.meta.env.VITE_API_URL}/user/refresh`, {
+          await fetch(`${import.meta.env.VITE_API_URL}/auth/refresh`, {
             credentials: "include",
           });
         } catch (error) {
