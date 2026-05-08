@@ -1,3 +1,4 @@
+import { useInsights } from "../hooks/useInsights";
 import { ChartRenderer } from "./ChartRender";
 import AnomalyChart from "./charts/AnomalyChart";
 import CorrelationScatterChart from "./charts/CorrelationScatterChart";
@@ -10,44 +11,14 @@ import SmoothedTrendChart from "./charts/SmoothedTrendChart";
 import StackedBarChart from "./charts/StackedBarChart";
 import TopNBarChart from "./charts/TopNBarChart";
 import TrendInsightChart from "./charts/TrendInsightsChart";
+import InsightChartSkeleton from "./InsightsChartSkeleton";
 
-/**
- * InsightChart
- *
- * Renders the full auto-insights dashboard for a selected dataset.
- *
- * New chart types handled (from InsightsAnalyser updates):
- *   "line_annotated"  → AnomalyChart
- *   "line_forecast"   → ForecastChart
- *   "top_n" w/ drill  → DrillDownTopNChart (replaces plain TopNBarChart
- *                        when breakdownColumn is available via metadata)
- *
- * Props:
- *   insights    - array of insight objects from GET /api/datasets/:id/insights
- *   datasetId   - string | number, needed for the drill-down API call
- *
- * DrillDown configuration:
- *   The DrillDownTopNChart needs to know which SQL columns to use for
- *   the drill-down POST. These come from the insight's metadata where
- *   possible, but you can extend the insight metadata in the backend
- *   to include breakdownColumn / filterColumn explicitly.
- *   For now, sane defaults are inferred:
- *     filterCol    = insight.metadata.xAxis (the dimension column)
- *     metricCol    = insight.metadata.yAxis (the metric column)
- *     breakdownCol = second dimension from businessContext.dimensions
- *                    — pass this down from your dataset context if available,
- *                    or hardcode per-project.
- */
 const InsightChart = ({ insights, datasetId, secondaryDimension = null }) => {
-  if (!insights || insights.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-96 bg-gray-50 rounded-lg">
-        <p className="text-gray-500">No insights available</p>
-      </div>
-    );
+  const { loading } = useInsights(datasetId);
+  if (loading || !insights || insights.length === 0) {
+    return <InsightChartSkeleton />;
   }
 
-  // ── Organise by chart type (existing logic unchanged) ─────────────────────
   const overviewInsight = insights.find(
     (i) => i.chart_type === "card" && i.metadata?.isOverview,
   );
