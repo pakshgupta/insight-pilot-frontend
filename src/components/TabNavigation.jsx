@@ -291,6 +291,11 @@ const TabNavigation = ({
                             {item.response.chartType}
                           </span>
                         )}
+                        {item.response?.cached && (
+                          <span className="px-2 py-1 text-xs rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                            ⚡ Cached
+                          </span>
+                        )}
                       </div>
                     </div>
                     <button

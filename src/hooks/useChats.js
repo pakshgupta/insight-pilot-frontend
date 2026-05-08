@@ -8,6 +8,19 @@ export const useChat = (datasetId) => {
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
+  const normalizeQuery = (query) => {
+    return query
+      .toLowerCase()
+      .trim()
+      .replace(/[^\w\s]/g, "")
+      .replace(/\s+/g, " ")
+      .replace(/\b(show|me|please|can|you|give|find|display)\b/g, "")
+      .replace(/\bwhat is\b/g, "")
+      .replace(/\baverage\b/g, "avg")
+      .replace(/\s+/g, " ")
+      .trim();
+  };
+
   // Load chat history
   useEffect(() => {
     if (!datasetId) return;
@@ -85,11 +98,22 @@ export const useChat = (datasetId) => {
             summary: response.summary,
             executionTime: response.executionTime,
             rowCount: response.rowCount,
+            cached: response.cached,
           },
           timestamp: new Date().toISOString(),
         };
 
-        setChatHistory((prev) => [...prev, newChatItem]);
+        setChatHistory((prev) => {
+          const normalizedNew = normalizeQuery(query);
+
+          // Remove existing duplicate
+          const filtered = prev.filter(
+            (item) => normalizeQuery(item.query) !== normalizedNew,
+          );
+
+          return [newChatItem, ...filtered];
+        });
+
         return response;
       } catch (err) {
         // Add error to chat
