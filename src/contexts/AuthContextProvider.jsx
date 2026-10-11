@@ -8,8 +8,6 @@ const AuthContextProvider = ({ children }) => {
     return storedUser ? JSON.parse(storedUser) : null;
   });
 
-  const [loading, setLoading] = useState(true);
-  // const [isAuthenticated, setIsAuthenticated] = useState(false);
   const isAuthenticated = !!user;
 
   const hasVerified = useRef(false);
@@ -19,26 +17,22 @@ const AuthContextProvider = ({ children }) => {
 
     hasVerified.current = true;
 
+    // Start waking the (sleeping) backend immediately, whatever the page.
+    api.wakeServer();
+
+    // Optimistic: a cached user is shown right away and verified in the
+    // background, so a cold server never blocks the UI.
+    if (!localStorage.getItem("insightpilot_user")) return;
+
     const verifyAuth = async () => {
-      try {
-        const response = await api.verifyAuth();
+      const result = await api.verifyAuth();
 
-        if (response && response.data) {
-          setUser(response.data);
-        } else {
-          // Clear invalid session
-          setUser(null);
-
-          localStorage.removeItem("insightpilot_user");
-        }
-      } catch (error) {
-        console.error("Auth verification failed:", error);
+      if (result.status === "authenticated" && result.data) {
+        setUser((prev) => ({ ...prev, ...result.data }));
+      } else if (result.status === "unauthenticated") {
         setUser(null);
-
-        localStorage.removeItem("insightpilot_user");
-      } finally {
-        setLoading(false);
       }
+      // "unreachable": keep the cached session; requests will retry later.
     };
 
     verifyAuth();
@@ -68,10 +62,10 @@ const AuthContextProvider = ({ children }) => {
     }
   }, [user]);
 
-  const login = async (email, password) => {
+  const login = async (email, password, { isDemo = false } = {}) => {
     const response = await api.login(email, password);
     if (response.data) {
-      setUser(response.data);
+      setUser({ ...response.data, isDemo });
     }
     return response;
   };
@@ -101,7 +95,6 @@ const AuthContextProvider = ({ children }) => {
       value={{
         user,
         setUser,
-        loading,
         isAuthenticated,
         login,
         register,

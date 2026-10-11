@@ -1,6 +1,7 @@
 import { Sparkles, Star, Upload, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useDatasets } from "../hooks/useDatasets";
+import api from "../services/api";
 import DatasetHeaderCard from "./DatasetHeaderCard";
 import DatasetPreview from "./DatasetPreview";
 import Header from "./Header";
@@ -44,18 +45,9 @@ const Dashboard = () => {
   };
 
   useEffect(() => {
-    const intervalId = setInterval(
-      async () => {
-        try {
-          await fetch(`${import.meta.env.VITE_API_URL}/auth/refresh`, {
-            credentials: "include",
-          });
-        } catch (error) {
-          console.error("Token refresh failed", error);
-        }
-      },
-      25 * 60 * 1000,
-    );
+    // Ping often enough to keep the free-tier instance from sleeping, and
+    // refresh the token (POST — the old GET hit a route that doesn't exist).
+    const intervalId = setInterval(() => api.keepAlive(), 4 * 60 * 1000);
 
     return () => clearInterval(intervalId);
   }, []);

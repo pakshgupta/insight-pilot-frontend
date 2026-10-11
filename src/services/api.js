@@ -1,9 +1,102 @@
+import { setServerStatus } from "./serverStatus";
+
 const API_BASE_URL = import.meta.env.VITE_API_URL;
+
+// Statuses a sleeping Render instance / its proxy returns while booting.
+const COLD_START_STATUSES = new Set([502, 503, 504]);
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export class ServerUnavailableError extends Error {
+  constructor() {
+    super(
+      "The server is taking longer than usual to start. Please try again in a minute.",
+    );
+    this.name = "ServerUnavailableError";
+  }
+}
+
+/**
+ * fetch that survives a cold-starting backend: network errors, attempt
+ * timeouts and 502/503/504 are retried with backoff until `maxWaitMs`.
+ * With `signalWarmup`, the UI is told the server is waking up if the
+ * first response is slow (>3s) or fails.
+ */
+async function fetchWithRetry(
+  url,
+  config = {},
+  { maxWaitMs = 90000, attemptTimeoutMs = 25000, signalWarmup = false } = {},
+) {
+  const start = Date.now();
+  let delay = 1500;
+
+  const slowTimer = signalWarmup
+    ? setTimeout(() => setServerStatus("warming"), 3000)
+    : null;
+
+  try {
+    for (;;) {
+      const controller = new AbortController();
+      const attemptTimer = setTimeout(
+        () => controller.abort(),
+        attemptTimeoutMs,
+      );
+
+      try {
+        const response = await fetch(url, {
+          ...config,
+          signal: controller.signal,
+        });
+        if (!COLD_START_STATUSES.has(response.status)) {
+          setServerStatus("ready");
+          return response;
+        }
+      } catch {
+        // Network error or timeout: the instance is most likely still asleep.
+      } finally {
+        clearTimeout(attemptTimer);
+      }
+
+      if (Date.now() - start + delay > maxWaitMs) {
+        throw new ServerUnavailableError();
+      }
+      setServerStatus("warming");
+      await sleep(delay);
+      delay = Math.min(delay * 1.5, 5000);
+    }
+  } finally {
+    clearTimeout(slowTimer);
+  }
+}
+
+const readJson = (response) => response.json().catch(() => ({}));
 
 class ApiService {
   constructor() {
     this.isRefreshing = false;
     this.failedQueue = [];
+  }
+
+  // Fire-and-forget ping so the backend starts booting before it's needed.
+  wakeServer() {
+    return fetchWithRetry(
+      `${API_BASE_URL}/health`,
+      { method: "GET" },
+      { maxWaitMs: 120000, signalWarmup: true },
+    ).catch(() => {});
+  }
+
+  // Keeps the instance (and the session) alive while the dashboard is open.
+  async keepAlive() {
+    try {
+      await fetch(`${API_BASE_URL}/health`);
+      await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+      });
+    } catch (error) {
+      console.error("Keep-alive failed", error);
+    }
   }
 
   processQueue(error, token = null) {
@@ -19,7 +112,7 @@ class ApiService {
   }
 
   async refreshAccessToken() {
-    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+    const response = await fetchWithRetry(`${API_BASE_URL}/auth/refresh`, {
       method: "POST",
       credentials: "include",
     });
@@ -41,7 +134,11 @@ class ApiService {
       },
     };
 
-    let response = await fetch(url, config);
+    // Only GETs are safe to retry blindly; POSTs (e.g. AI queries) are not.
+    const isGet = (config.method || "GET").toUpperCase() === "GET";
+    let response = await (isGet
+      ? fetchWithRetry(url, config)
+      : fetch(url, config));
 
     // If we get a 401, try to refresh the token
     if (response.status === 401) {
@@ -71,8 +168,11 @@ class ApiService {
         this.processQueue(refreshError, null);
         this.isRefreshing = false;
 
-        // Redirect to login
-        window.dispatchEvent(new CustomEvent("auth:logout"));
+        // Only log out when the session is really gone, not when the
+        // server is merely unreachable.
+        if (!(refreshError instanceof ServerUnavailableError)) {
+          window.dispatchEvent(new CustomEvent("auth:logout"));
+        }
         throw refreshError;
       }
     }
@@ -84,53 +184,75 @@ class ApiService {
   // AUTH ENDPOINTS
   // ─────────────────────────────────────────────────────────────────────────
 
+  // Resolves to { status: "authenticated", data } | { status: "unauthenticated" }
+  // | { status: "unreachable" }. Never throws: "unreachable" (server asleep or
+  // down) must not be mistaken for "logged out".
   async verifyAuth() {
     try {
       const response = await this.fetchWithAuth(`${API_BASE_URL}/auth/verify`, {
         method: "GET",
       });
 
-      if (!response.ok) {
-        return null;
+      if (response.ok) {
+        const body = await readJson(response);
+        return { status: "authenticated", data: body.data };
       }
-
-      return await response.json();
+      if (response.status === 401 || response.status === 403) {
+        return { status: "unauthenticated" };
+      }
+      return { status: "unreachable" };
     } catch (error) {
-      console.error("Auth verification failed:", error);
-      return null;
+      if (error instanceof ServerUnavailableError) {
+        return { status: "unreachable" };
+      }
+      // Refresh endpoint rejected us: session is really gone.
+      return { status: "unauthenticated" };
     }
   }
 
   async login(email, password) {
-    const response = await fetch(`${API_BASE_URL}/auth/login`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
+    const response = await fetchWithRetry(
+      `${API_BASE_URL}/auth/login`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email, password }),
       },
-      body: JSON.stringify({ email, password }),
-    });
+      { signalWarmup: true },
+    );
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || "Login failed");
+      const error = await readJson(response);
+      throw new Error(
+        error.message ||
+          (response.status === 429
+            ? "Too many attempts. Please wait a few minutes and try again."
+            : "Login failed"),
+      );
     }
 
     return await response.json();
   }
 
   async register(username, email, password) {
-    const response = await fetch(`${API_BASE_URL}/auth/register`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
+    const response = await fetchWithRetry(
+      `${API_BASE_URL}/auth/register`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ username, email, password }),
       },
-      body: JSON.stringify({ username, email, password }),
-    });
+      { signalWarmup: true },
+    );
 
     if (!response.ok) {
-      const error = await response.json();
+      const error = await readJson(response);
       throw new Error(error.message || "Registration failed");
     }
 

@@ -1,7 +1,8 @@
-import axios from "axios";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthContext } from "../contexts/AuthContext";
+import { useServerStatus } from "../hooks/useServerStatus";
+import ServerWakeBanner from "./ServerWakeBanner";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -11,7 +12,8 @@ export default function Login() {
   const [isDemoMode, setIsDemoMode] = useState(false);
 
   const navigate = useNavigate();
-  const { setUser } = useAuthContext();
+  const { login } = useAuthContext();
+  const { isWarming } = useServerStatus();
 
   // Pre-fill demo credentials
   const DEMO_EMAIL = "insightpilottest@gmail.com";
@@ -24,25 +26,16 @@ export default function Login() {
     setIsDemoMode(true);
   }, []);
 
+  // login() waits out a cold start (retrying) instead of failing fast.
   const handleDemoLogin = async () => {
     setError("");
     setLoading(true);
 
     try {
-      const res = await axios.post(
-        `${import.meta.env.VITE_API_URL}/auth/login`,
-        { email, password },
-        {
-          withCredentials: true,
-        },
-      );
-
-      if (res.status === 200) {
-        setUser({ ...res.data.user, isDemo: true });
-        navigate("/");
-      }
+      await login(email, password, { isDemo: true });
+      navigate("/");
     } catch (err) {
-      setError(err.response?.data?.message || "Demo login failed");
+      setError(err.message || "Demo login failed");
     } finally {
       setLoading(false);
     }
@@ -54,20 +47,10 @@ export default function Login() {
     setLoading(true);
 
     try {
-      const res = await axios.post(
-        `${import.meta.env.VITE_API_URL}/auth/login`,
-        { email, password },
-        {
-          withCredentials: true,
-        },
-      );
-
-      if (res.status === 200) {
-        setUser({ ...res.data.user, isDemo: false });
-        navigate("/");
-      }
+      await login(email, password, { isDemo: false });
+      navigate("/");
     } catch (err) {
-      setError(err.response?.data?.message || "Invalid credentials");
+      setError(err.message || "Invalid credentials");
     } finally {
       setLoading(false);
     }
@@ -89,6 +72,8 @@ export default function Login() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-white text-black">
       <div className="w-full max-w-sm">
+        <ServerWakeBanner />
+
         {/* Demo Mode Banner */}
         {isDemoMode && (
           <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded">
@@ -143,7 +128,11 @@ export default function Login() {
               disabled={loading}
               className="w-full bg-black text-white py-2 text-sm hover:bg-gray-800 transition disabled:opacity-50 mb-3"
             >
-              {loading ? "Loading Demo..." : "Continue as Demo User"}
+              {loading
+                ? isWarming
+                  ? "Waiting for server…"
+                  : "Loading Demo..."
+                : "Continue as Demo User"}
             </button>
           ) : (
             <button
@@ -151,7 +140,11 @@ export default function Login() {
               disabled={loading}
               className="w-full border border-black py-2 text-sm hover:bg-black hover:text-white transition disabled:opacity-50 mb-3"
             >
-              {loading ? "Signing in..." : "Sign in"}
+              {loading
+                ? isWarming
+                  ? "Waiting for server…"
+                  : "Signing in..."
+                : "Sign in"}
             </button>
           )}
 

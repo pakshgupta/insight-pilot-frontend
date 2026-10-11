@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthContext } from "../contexts/AuthContext";
+import ServerWakeBanner from "./ServerWakeBanner";
 
 export default function Register() {
   const [username, setUsername] = useState("");
@@ -43,6 +44,7 @@ export default function Register() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-white text-black">
       <div className="w-full max-w-sm">
+        <ServerWakeBanner />
         <form onSubmit={handleSubmit} className="border border-gray-200 p-6">
           <h1 className="text-lg font-medium mb-6">Create Account</h1>
 
