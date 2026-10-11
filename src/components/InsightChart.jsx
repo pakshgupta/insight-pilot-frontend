@@ -1,4 +1,3 @@
-import { useInsights } from "../hooks/useInsights";
 import { ChartRenderer } from "./ChartRender";
 import AnomalyChart from "./charts/AnomalyChart";
 import CorrelationScatterChart from "./charts/CorrelationScatterChart";
@@ -13,8 +12,26 @@ import TopNBarChart from "./charts/TopNBarChart";
 import TrendInsightChart from "./charts/TrendInsightsChart";
 import InsightChartSkeleton from "./InsightsChartSkeleton";
 
-const InsightChart = ({ insights, datasetId, secondaryDimension = null }) => {
-  const { loading } = useInsights(datasetId);
+const SectionTitle = ({ children, count }) => (
+  <div className="flex items-center gap-3">
+    <h2 className="text-[13px] font-semibold uppercase tracking-wider text-ink-2">
+      {children}
+    </h2>
+    {count != null && (
+      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+        {count} flagged
+      </span>
+    )}
+    <span className="h-px flex-1 bg-line" />
+  </div>
+);
+
+const InsightChart = ({
+  insights,
+  datasetId,
+  loading = false,
+  secondaryDimension = null,
+}) => {
   if (loading || !insights || insights.length === 0) {
     return <InsightChartSkeleton />;
   }
@@ -49,23 +66,13 @@ const InsightChart = ({ insights, datasetId, secondaryDimension = null }) => {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 p-6">
-      <div className="max-w-7xl mx-auto space-y-10">
-        {/* ── HEADER ──────────────────────────────────────────────────────── */}
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">
-            Analytics Dashboard
-          </h1>
-          <p className="text-gray-600 mt-2">
-            Real-time insights and performance metrics
-          </p>
-        </div>
-
+    <div>
+      <div className="space-y-10">
         {/* ══════════════════════════════════════════════════════════════════
             SECTION 1 — SNAPSHOT (what is happening right now)
         ══════════════════════════════════════════════════════════════════ */}
-        <section className="space-y-6">
-          <h2 className="text-xl font-semibold text-gray-800">Snapshot</h2>
+        <section className="space-y-5">
+          <SectionTitle>Snapshot</SectionTitle>
 
           {overviewInsight && <ChartRenderer insight={overviewInsight} />}
 
@@ -82,21 +89,19 @@ const InsightChart = ({ insights, datasetId, secondaryDimension = null }) => {
             from prioritizeBySignificance when anomalies exist.
         ══════════════════════════════════════════════════════════════════ */}
         {anomalyInsights.length > 0 && (
-          <section className="space-y-6">
-            <h2 className="text-xl font-semibold text-gray-800 flex items-center gap-2">
-              Anomalies & Alerts
-              <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-orange-100 text-orange-700">
-                {anomalyInsights.reduce(
-                  (sum, i) =>
-                    sum +
-                    (i.result_data?.summary?.anomalyCount ??
-                      i.resultData?.summary?.anomalyCount ??
-                      0),
-                  0,
-                )}{" "}
-                flagged
-              </span>
-            </h2>
+          <section className="space-y-5">
+            <SectionTitle
+              count={anomalyInsights.reduce(
+                (sum, i) =>
+                  sum +
+                  (i.result_data?.summary?.anomalyCount ??
+                    i.resultData?.summary?.anomalyCount ??
+                    0),
+                0,
+              )}
+            >
+              Anomalies &amp; alerts
+            </SectionTitle>
             {anomalyInsights.map((insight) => (
               <AnomalyChart key={insight.id} insight={insight} />
             ))}
@@ -106,10 +111,8 @@ const InsightChart = ({ insights, datasetId, secondaryDimension = null }) => {
         {/* ══════════════════════════════════════════════════════════════════
             SECTION 3 — TRENDS & DRIVERS (why is it happening)
         ══════════════════════════════════════════════════════════════════ */}
-        <section className="space-y-6">
-          <h2 className="text-xl font-semibold text-gray-800">
-            Trends & Drivers
-          </h2>
+        <section className="space-y-5">
+          <SectionTitle>Trends &amp; drivers</SectionTitle>
 
           {trends.map((insight) => (
             <TrendInsightChart key={insight.id} insight={insight} />
@@ -136,10 +139,8 @@ const InsightChart = ({ insights, datasetId, secondaryDimension = null }) => {
         {/* ══════════════════════════════════════════════════════════════════
             SECTION 4 — BREAKDOWN & DISTRIBUTION (where is it happening)
         ══════════════════════════════════════════════════════════════════ */}
-        <section className="space-y-6">
-          <h2 className="text-xl font-semibold text-gray-800">
-            Breakdown & Distribution
-          </h2>
+        <section className="space-y-5">
+          <SectionTitle>Breakdown &amp; distribution</SectionTitle>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {topNInsights.map((insight) =>

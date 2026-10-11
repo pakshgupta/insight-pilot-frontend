@@ -1,6 +1,10 @@
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthContext } from "../contexts/AuthContext";
+import { useServerStatus } from "../hooks/useServerStatus";
+import AuthLayout from "./auth/AuthLayout";
+import Field from "./auth/Field";
 import ServerWakeBanner from "./ServerWakeBanner";
 
 export default function Register() {
@@ -13,24 +17,22 @@ export default function Register() {
 
   const navigate = useNavigate();
   const { register } = useAuthContext();
+  const { isWarming } = useServerStatus();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
-    // Validation
     if (password !== confirmPassword) {
       setError("Passwords do not match");
       return;
     }
-
     if (password.length < 8) {
       setError("Password must be at least 8 characters");
       return;
     }
 
     setLoading(true);
-
     try {
       await register(username, email, password);
       navigate("/");
@@ -42,82 +44,86 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-white text-black">
-      <div className="w-full max-w-sm">
-        <ServerWakeBanner />
-        <form onSubmit={handleSubmit} className="border border-gray-200 p-6">
-          <h1 className="text-lg font-medium mb-6">Create Account</h1>
-
-          <div className="mb-4">
-            <label className="block text-sm mb-1">Username</label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              disabled={loading}
-              className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-black disabled:bg-gray-50"
-            />
-          </div>
-
-          <div className="mb-4">
-            <label className="block text-sm mb-1">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              disabled={loading}
-              className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-black disabled:bg-gray-50"
-            />
-          </div>
-
-          <div className="mb-4">
-            <label className="block text-sm mb-1">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              disabled={loading}
-              className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-black disabled:bg-gray-50"
-            />
-          </div>
-
-          <div className="mb-6">
-            <label className="block text-sm mb-1">Confirm Password</label>
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              disabled={loading}
-              className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-black disabled:bg-gray-50"
-            />
-          </div>
-
-          {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
-
+    <AuthLayout
+      title="Create your account"
+      subtitle="Upload a CSV and start asking questions in under a minute."
+      footer={
+        <>
+          Already have an account?{" "}
           <button
-            type="submit"
-            disabled={loading}
-            className="w-full border border-black py-2 text-sm hover:bg-black hover:text-white transition disabled:opacity-50 mb-3"
+            onClick={() => navigate("/login")}
+            className="font-medium text-brand-700 hover:underline"
           >
-            {loading ? "Creating account..." : "Sign up"}
+            Sign in
           </button>
+        </>
+      }
+    >
+      <ServerWakeBanner />
 
-          <p className="text-xs text-gray-500 mt-4 text-center">
-            Already have an account?{" "}
-            <button
-              type="button"
-              onClick={() => navigate("/login")}
-              className="text-black hover:underline"
-            >
-              Sign in
-            </button>
-          </p>
-        </form>
-      </div>
-    </div>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <Field
+          id="username"
+          label="Name"
+          autoComplete="name"
+          placeholder="Ada Lovelace"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          required
+          disabled={loading}
+        />
+        <Field
+          id="email"
+          label="Work email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@company.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+          disabled={loading}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            id="password"
+            label="Password"
+            type="password"
+            autoComplete="new-password"
+            placeholder="8+ characters"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            disabled={loading}
+          />
+          <Field
+            id="confirm"
+            label="Confirm"
+            type="password"
+            autoComplete="new-password"
+            placeholder="Repeat password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            required
+            disabled={loading}
+          />
+        </div>
+
+        {error && (
+          <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-3 text-sm font-medium text-white shadow-raised transition hover:bg-brand-700 disabled:opacity-70"
+        >
+          {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+          {loading ? (isWarming ? "Waiting for server…" : "Creating account…") : "Create account"}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

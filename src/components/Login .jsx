@@ -1,178 +1,127 @@
-import { useEffect, useState } from "react";
+import { AlertCircle, Loader2, Sparkles } from "lucide-react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuthContext } from "../contexts/AuthContext";
 import { useServerStatus } from "../hooks/useServerStatus";
+import AuthLayout from "./auth/AuthLayout";
+import Field from "./auth/Field";
 import ServerWakeBanner from "./ServerWakeBanner";
+
+const DEMO_EMAIL = "insightpilottest@gmail.com";
+const DEMO_PASSWORD = "insight_pilot@123";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(null); // "demo" | "login" | null
   const [error, setError] = useState("");
-  const [isDemoMode, setIsDemoMode] = useState(false);
 
   const navigate = useNavigate();
   const { login } = useAuthContext();
   const { isWarming } = useServerStatus();
 
-  // Pre-fill demo credentials
-  const DEMO_EMAIL = "insightpilottest@gmail.com";
-  const DEMO_PASSWORD = "insight_pilot@123";
-
-  // Auto-fill demo credentials on mount
-  useEffect(() => {
-    setEmail(DEMO_EMAIL);
-    setPassword(DEMO_PASSWORD);
-    setIsDemoMode(true);
-  }, []);
-
   // login() waits out a cold start (retrying) instead of failing fast.
-  const handleDemoLogin = async () => {
+  const submit = async (kind, creds, isDemo) => {
     setError("");
-    setLoading(true);
-
+    setLoading(kind);
     try {
-      await login(email, password, { isDemo: true });
-      navigate("/");
-    } catch (err) {
-      setError(err.message || "Demo login failed");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleRegularLogin = async (e) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-
-    try {
-      await login(email, password, { isDemo: false });
+      await login(creds.email, creds.password, { isDemo });
       navigate("/");
     } catch (err) {
       setError(err.message || "Invalid credentials");
     } finally {
-      setLoading(false);
+      setLoading(null);
     }
   };
 
-  const toggleMode = () => {
-    if (isDemoMode) {
-      setEmail("");
-      setPassword("");
-      setIsDemoMode(false);
-    } else {
-      setEmail(DEMO_EMAIL);
-      setPassword(DEMO_PASSWORD);
-      setIsDemoMode(true);
-    }
-    setError("");
-  };
+  const busyLabel = isWarming ? "Waiting for server…" : null;
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-white text-black">
-      <div className="w-full max-w-sm">
-        <ServerWakeBanner />
+    <AuthLayout
+      title="Welcome back"
+      subtitle="Sign in to pick up where you left off."
+      footer={
+        <>
+          New to InsightPilot?{" "}
+          <button
+            onClick={() => navigate("/register")}
+            className="font-medium text-brand-700 hover:underline"
+          >
+            Create an account
+          </button>
+        </>
+      }
+    >
+      <ServerWakeBanner />
 
-        {/* Demo Mode Banner */}
-        {isDemoMode && (
-          <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded">
-            <p className="text-sm text-blue-800">
-              🔍 <strong>Demo Mode</strong> - Try Insight Pilot with pre-loaded
-              data
-            </p>
-            {/* <p className="text-xs text-blue-600 mt-1">
-              3 free AI queries • 5 sample resumes included
-            </p> */}
+      <button
+        type="button"
+        onClick={() => submit("demo", { email: DEMO_EMAIL, password: DEMO_PASSWORD }, true)}
+        disabled={!!loading}
+        className="group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-brand-600 px-4 py-3 text-sm font-medium text-white shadow-raised transition hover:bg-brand-700 disabled:opacity-70"
+      >
+        {loading === "demo" ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Sparkles className="h-4 w-4" />
+        )}
+        {loading === "demo" ? (busyLabel ?? "Opening demo…") : "Try the demo — no signup"}
+      </button>
+      <p className="mt-2 text-center text-xs text-ink-3">
+        Explore with pre-loaded data in a limited demo workspace.
+      </p>
+
+      <div className="my-6 flex items-center gap-4 text-xs text-ink-3">
+        <span className="h-px flex-1 bg-line" /> or sign in with email
+        <span className="h-px flex-1 bg-line" />
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit("login", { email, password }, false);
+        }}
+        className="space-y-4"
+      >
+        <Field
+          id="email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@company.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+          disabled={!!loading}
+        />
+        <Field
+          id="password"
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          placeholder="••••••••"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          disabled={!!loading}
+        />
+
+        {error && (
+          <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            {error}
           </div>
         )}
 
-        <form
-          onSubmit={isDemoMode ? (e) => e.preventDefault() : handleRegularLogin}
-          className="border border-gray-200 p-6"
+        <button
+          type="submit"
+          disabled={!!loading}
+          className="flex w-full items-center justify-center gap-2 rounded-xl border border-line-strong bg-surface px-4 py-3 text-sm font-medium text-ink transition hover:border-ink hover:bg-ink hover:text-white disabled:opacity-60"
         >
-          <h1 className="text-lg font-medium mb-6">
-            {isDemoMode ? "Demo Login" : "Login"}
-          </h1>
-
-          <div className="mb-4">
-            <label className="block text-sm mb-1">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              disabled={isDemoMode}
-              className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-black disabled:bg-gray-50 disabled:text-gray-600"
-            />
-          </div>
-
-          <div className="mb-6">
-            <label className="block text-sm mb-1">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              disabled={isDemoMode}
-              className="w-full border border-gray-300 px-3 py-2 text-sm outline-none focus:border-black disabled:bg-gray-50 disabled:text-gray-600"
-            />
-          </div>
-
-          {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
-
-          {isDemoMode ? (
-            <button
-              type="button"
-              onClick={handleDemoLogin}
-              disabled={loading}
-              className="w-full bg-black text-white py-2 text-sm hover:bg-gray-800 transition disabled:opacity-50 mb-3"
-            >
-              {loading
-                ? isWarming
-                  ? "Waiting for server…"
-                  : "Loading Demo..."
-                : "Continue as Demo User"}
-            </button>
-          ) : (
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full border border-black py-2 text-sm hover:bg-black hover:text-white transition disabled:opacity-50 mb-3"
-            >
-              {loading
-                ? isWarming
-                  ? "Waiting for server…"
-                  : "Signing in..."
-                : "Sign in"}
-            </button>
-          )}
-
-          {/* Toggle Button */}
-          <button
-            type="button"
-            onClick={toggleMode}
-            className="w-full text-sm text-gray-600 hover:text-black transition"
-          >
-            {isDemoMode
-              ? "Have an account? Sign in instead"
-              : "Try demo instead"}
-          </button>
-
-          {!isDemoMode && (
-            <p className="text-xs text-gray-500 mt-4 text-center">
-              Don't have an account?{" "}
-              <button
-                type="button"
-                onClick={() => navigate("/register")}
-                className="text-black hover:underline"
-              >
-                Sign up
-              </button>
-            </p>
-          )}
-        </form>
-      </div>
-    </div>
+          {loading === "login" && <Loader2 className="h-4 w-4 animate-spin" />}
+          {loading === "login" ? (busyLabel ?? "Signing in…") : "Sign in"}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

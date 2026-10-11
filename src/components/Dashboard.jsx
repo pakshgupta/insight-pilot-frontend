@@ -1,264 +1,401 @@
-import { Sparkles, Star, Upload, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  Bookmark,
+  Database,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Search,
+  Sparkles,
+  Table2,
+  Upload,
+  WifiOff,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAuthContext } from "../contexts/AuthContext";
+import { useToast } from "../contexts/ToastContext";
 import { useDatasets } from "../hooks/useDatasets";
+import { usePinned } from "../hooks/usePinned";
 import api from "../services/api";
-import DatasetHeaderCard from "./DatasetHeaderCard";
-import DatasetPreview from "./DatasetPreview";
-import Header from "./Header";
-import LeftSideBar from "./LeftSideBar";
-import TabNavigation from "./TabNavigation";
+import { formatBytes, formatNumber, formatRelative, prettifyName } from "../utils/format";
+import { createSampleSalesFile } from "../utils/sampleData";
+import ExplainDrawer from "./answer/ExplainDrawer";
+import CommandPalette from "./layout/CommandPalette";
+import Sidebar from "./layout/Sidebar";
+import AskView from "./views/AskView";
+import BoardView from "./views/BoardView";
+import DataView from "./views/DataView";
+import EmptyWorkspace from "./views/EmptyWorkspace";
+import OverviewView from "./views/OverviewView";
+import UploadProgress from "./views/UploadProgress";
 
-const API_BASE_URL = "http://localhost:3000/api/v1/queries";
+const LAST_DATASET_KEY = "insightpilot_last_dataset";
+
+const readLastDataset = () => {
+  try {
+    return localStorage.getItem(LAST_DATASET_KEY);
+  } catch {
+    return null;
+  }
+};
 
 const Dashboard = () => {
-  const { datasets, uploadDataset } = useDatasets();
-  const [selectedDataset, setSelectedDataset] = useState(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [latestChat, setLatestChat] = useState(null);
-  const [previewDataset, setPreviewDataset] = useState(null);
-  const [activeTab, setActiveTab] = useState("insights");
-  const [feedbackModal, setFeedbackModal] = useState(null);
+  const toast = useToast();
+  const { user, logout } = useAuthContext();
+  const { datasets, loading, error, uploadDataset, refreshDatasets } = useDatasets();
 
-  const handleSubmitFeedback = async (queryId, rating, feedback) => {
+  const [selectedId, setSelectedId] = useState(readLastDataset);
+  const [view, setView] = useState("ask");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [uploading, setUploading] = useState(null); // { name }
+  const [dragging, setDragging] = useState(false);
+  const [explaining, setExplaining] = useState(null);
+
+  // Derived: fall back to the newest dataset when nothing valid is selected.
+  const selected = datasets.find((d) => d.id === selectedId) ?? datasets[0] ?? null;
+  const pinned = usePinned(selected?.id ?? null);
+
+  const selectDataset = useCallback((id) => {
+    setSelectedId(id);
+    setSidebarOpen(false);
     try {
-      await fetch(`${API_BASE_URL}/feedback/${queryId}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
+      localStorage.setItem(LAST_DATASET_KEY, String(id));
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  const handleUpload = useCallback(
+    async (file) => {
+      if (!file) return;
+      if (!/\.csv$/i.test(file.name)) {
+        toast.error("Only .csv files are supported for now.");
+        return;
+      }
+      if (file.size === 0) {
+        toast.error("That file is empty.");
+        return;
+      }
+      setUploading({ name: file.name });
+      setSidebarOpen(false);
+      try {
+        const res = await uploadDataset(file);
+        selectDataset(res.datasetId);
+        setView("overview");
+        toast.success(`${prettifyName(file.name)} is ready`);
+      } catch (err) {
+        toast.error(err.message || "Upload failed. Please try again.");
+      } finally {
+        setUploading(null);
+      }
+    },
+    [uploadDataset, selectDataset, toast],
+  );
+
+  const loadSample = useCallback(
+    () => handleUpload(createSampleSalesFile()),
+    [handleUpload],
+  );
+
+  // Page-wide drag & drop for CSV files.
+  const uploadRef = useRef(handleUpload);
+  useEffect(() => {
+    uploadRef.current = handleUpload;
+  }, [handleUpload]);
+
+  useEffect(() => {
+    let depth = 0;
+    const hasFiles = (e) => e.dataTransfer?.types?.includes("Files");
+    const onEnter = (e) => {
+      if (!hasFiles(e)) return;
+      depth++;
+      setDragging(true);
+    };
+    const onLeave = (e) => {
+      if (!hasFiles(e)) return;
+      depth = Math.max(0, depth - 1);
+      if (depth === 0) setDragging(false);
+    };
+    const onOver = (e) => hasFiles(e) && e.preventDefault();
+    const onDrop = (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      setDragging(false);
+      uploadRef.current(e.dataTransfer.files[0]);
+    };
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, []);
+
+  // Keyboard: ⌘/Ctrl+K opens search; "/" jumps to the question box.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+        return;
+      }
+      const tag = document.activeElement?.tagName;
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || document.activeElement?.isContentEditable;
+      if (e.key === "/" && !typing && selected) {
+        e.preventDefault();
+        setView("ask");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
+
+  // Keep the free-tier backend (and the session) warm while the app is open.
+  useEffect(() => {
+    const id = setInterval(() => api.keepAlive(), 4 * 60 * 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const paletteItems = useMemo(() => {
+    const items = [];
+    if (selected) {
+      [
+        ["ask", "Ask a question", MessageSquare],
+        ["overview", "Overview", LayoutDashboard],
+        ["board", "Board", Bookmark],
+        ["data", "Data preview", Table2],
+      ].forEach(([id, label, icon]) =>
+        items.push({
+          id: `view-${id}`,
+          group: "Go to",
+          label,
+          hint: prettifyName(selected.name),
+          icon,
+          run: () => setView(id),
+        }),
+      );
+    }
+    datasets.forEach((d) =>
+      items.push({
+        id: `ds-${d.id}`,
+        group: "Datasets",
+        label: prettifyName(d.name),
+        hint: `${formatNumber(d.rowCount)} rows`,
+        icon: Database,
+        run: () => selectDataset(d.id),
+      }),
+    );
+    items.push(
+      { id: "act-sample", group: "Actions", label: "Load sample sales data", icon: Sparkles, run: loadSample },
+      {
+        id: "act-upload",
+        group: "Actions",
+        label: "Upload a CSV…",
+        icon: Upload,
+        run: () => {
+          const input = document.createElement("input");
+          input.type = "file";
+          input.accept = ".csv,text/csv";
+          input.onchange = () => handleUpload(input.files?.[0]);
+          input.click();
         },
-        credentials: "include",
-        body: JSON.stringify({ rating, feedback }),
-      });
-      setFeedbackModal(null);
-    } catch (error) {
-      console.error("Failed to submit feedback:", error);
+      },
+      { id: "act-logout", group: "Actions", label: "Sign out", icon: LogOut, run: logout },
+    );
+    return items;
+  }, [selected, datasets, selectDataset, loadSample, handleUpload, logout]);
+
+  const tabs = [
+    { id: "ask", label: "Ask", icon: MessageSquare },
+    { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "board", label: "Board", icon: Bookmark, count: pinned.pins.length },
+    { id: "data", label: "Data", icon: Table2 },
+  ];
+
+  const renderContent = () => {
+    if (uploading) return <UploadProgress fileName={uploading.name} />;
+
+    if (loading) {
+      return (
+        <div className="mx-auto max-w-3xl space-y-4 px-6 py-10">
+          <div className="skeleton h-8 w-2/3 rounded-lg" />
+          <div className="skeleton h-4 w-1/2 rounded-lg" />
+          <div className="grid gap-3 pt-4 sm:grid-cols-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="skeleton h-[74px] rounded-xl" />
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (error && datasets.length === 0) {
+      return (
+        <div className="flex h-full items-center justify-center px-4">
+          <div className="max-w-sm text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
+              <WifiOff className="h-5 w-5" />
+            </div>
+            <h2 className="mt-4 text-base font-semibold text-ink">
+              Can&apos;t reach the server
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
+              It may still be waking up from sleep. Give it a few seconds and try again.
+            </p>
+            <button
+              onClick={refreshDatasets}
+              className="mt-5 rounded-xl bg-ink px-4 py-2.5 text-sm font-medium text-white transition hover:bg-ink-2"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (!selected) {
+      return <EmptyWorkspace onUpload={handleUpload} onSample={loadSample} uploading={!!uploading} />;
+    }
+
+    switch (view) {
+      case "overview":
+        return <OverviewView key={selected.id} dataset={selected} />;
+      case "board":
+        return (
+          <BoardView
+            key={selected.id}
+            pinned={pinned}
+            onExplain={setExplaining}
+            onGoAsk={() => setView("ask")}
+          />
+        );
+      case "data":
+        return <DataView key={selected.id} dataset={selected} />;
+      default:
+        return (
+          <AskView
+            key={selected.id}
+            dataset={selected}
+            pinned={pinned}
+            onExplain={setExplaining}
+          />
+        );
     }
   };
 
-  const handleFileUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setIsUploading(true);
-    await uploadDataset(file);
-    setIsUploading(false);
-  };
-
-  useEffect(() => {
-    // Ping often enough to keep the free-tier instance from sleeping, and
-    // refresh the token (POST — the old GET hit a route that doesn't exist).
-    const intervalId = setInterval(() => api.keepAlive(), 4 * 60 * 1000);
-
-    return () => clearInterval(intervalId);
-  }, []);
-
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50/30 to-indigo-50/40">
-      {/* Animated background elements */}
-      <div className="fixed inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-80 h-80 bg-gradient-to-br from-blue-400/10 to-indigo-500/10 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute top-1/2 -left-40 w-80 h-80 bg-gradient-to-br from-purple-400/10 to-pink-500/10 rounded-full blur-3xl animate-pulse delay-1000" />
-        <div className="absolute -bottom-40 right-1/3 w-80 h-80 bg-gradient-to-br from-cyan-400/10 to-blue-500/10 rounded-full blur-3xl animate-pulse delay-2000" />
-      </div>
+    <div className="flex h-dvh overflow-hidden bg-paper">
+      <Sidebar
+        datasets={datasets}
+        loading={loading}
+        selectedId={selected?.id}
+        onSelect={(id) => {
+          selectDataset(id);
+          setView((v) => (v === "board" || v === "data" ? v : "ask"));
+        }}
+        onUpload={handleUpload}
+        uploading={!!uploading}
+        user={user}
+        onLogout={logout}
+        onOpenPalette={() => setPaletteOpen(true)}
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+      />
 
-      {/* Header */}
-      <Header isUploading={isUploading} handleFileUpload={handleFileUpload} />
+      <main className="flex min-w-0 flex-1 flex-col">
+        {user?.isDemo && (
+          <div className="flex items-center justify-center gap-2 bg-brand-900 px-4 py-1.5 text-xs text-brand-100">
+            <Sparkles className="h-3 w-3" />
+            You&apos;re in the demo workspace — AI usage is limited. Sign up to
+            analyze your own data without limits.
+          </div>
+        )}
 
-      <div className="relative max-w-7xl mx-auto px-6 py-6">
-        <div className="grid grid-cols-12 gap-6">
-          {/* Left Sidebar - Dataset List */}
-          <LeftSideBar
-            datasets={datasets}
-            selectedDataset={selectedDataset}
-            setSelectedDataset={setSelectedDataset}
-            setPreviewDataset={setPreviewDataset}
-            setActiveTab={setActiveTab}
-            setLatestChat={setLatestChat}
-          />
+        <header className="no-print border-b border-line bg-surface/85 px-4 pt-3 backdrop-blur sm:px-6">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open menu"
+              className="-ml-1 rounded-lg p-2 text-ink-2 transition hover:bg-sunken lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
 
-          {/* Main Content Area */}
-          {!previewDataset ? (
-            <div className="col-span-12 lg:col-span-9 space-y-6">
-              {selectedDataset ? (
-                <>
-                  {/* Dataset Header Card */}
-                  <DatasetHeaderCard selectedDataset={selectedDataset} />
-
-                  {/* Tab Navigation */}
-                  <TabNavigation
-                    activeTab={activeTab}
-                    setActiveTab={setActiveTab}
-                    selectedDataset={selectedDataset}
-                    setLatestChat={setLatestChat}
-                    latestChat={latestChat}
-                    setFeedbackModal={setFeedbackModal}
-                  />
-                </>
-              ) : (
-                <div className="bg-white/80 backdrop-blur-sm rounded-2xl border border-gray-200/60 shadow-lg shadow-gray-200/40 p-16 text-center">
-                  {/* Empty state with gradient icon */}
-                  <div className="mb-6 inline-block">
-                    <div className="relative">
-                      <div className="absolute inset-0 bg-gradient-to-br from-blue-400/20 to-indigo-500/20 rounded-full blur-2xl" />
-                      <div className="relative w-24 h-24 mx-auto rounded-2xl bg-gradient-to-br from-gray-100 to-gray-50 border border-gray-200 flex items-center justify-center">
-                        <Upload className="w-12 h-12 text-gray-400" />
-                      </div>
-                    </div>
-                  </div>
-
-                  <h3 className="text-2xl font-bold text-gray-900 mb-3">
-                    {datasets.length > 0
-                      ? "Select a dataset"
-                      : "Start your journey"}
-                  </h3>
-                  <p className="text-gray-600 mb-8 max-w-md mx-auto leading-relaxed">
-                    {datasets.length > 0
-                      ? "Choose a dataset from the sidebar to unlock powerful insights and analytics"
-                      : "Upload your first CSV file to begin analyzing your data with AI-powered tools"}
-                  </p>
-
-                  {datasets.length === 0 && (
-                    <label className="cursor-pointer inline-block group">
-                      <input
-                        type="file"
-                        accept=".csv"
-                        onChange={handleFileUpload}
-                        className="hidden"
-                      />
-                      <div className="relative inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:shadow-xl hover:shadow-blue-500/25 transition-all duration-300 font-semibold overflow-hidden">
-                        {/* Shine effect */}
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent translate-x-[-200%] group-hover:translate-x-[200%] transition-transform duration-1000" />
-                        <Upload className="w-5 h-5 relative z-10" />
-                        <span className="relative z-10">Upload CSV File</span>
-                        <Sparkles className="w-4 h-4 relative z-10 animate-pulse" />
-                      </div>
-                    </label>
-                  )}
-                </div>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-[17px] font-semibold tracking-tight text-ink">
+                {selected ? prettifyName(selected.name) : "Workspace"}
+              </h1>
+              {selected && (
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-ink-3">
+                  <span>{formatNumber(selected.rowCount)} rows</span>
+                  <span>{formatBytes(selected.fileSize)}</span>
+                  {selected.createdAt && <span>Added {formatRelative(selected.createdAt)}</span>}
+                </p>
               )}
             </div>
-          ) : (
-            <div className="col-span-12 lg:col-span-9">
-              <DatasetPreview
-                datasetId={previewDataset.id}
-                datasetName={previewDataset.name}
-              />
-            </div>
-          )}
-        </div>
-      </div>
 
-      {/* Feedback Modal */}
-      {feedbackModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl shadow-black/20 animate-in zoom-in-95 duration-200">
-            {/* Modal header with gradient */}
-            <div className="relative overflow-hidden">
-              <div className="absolute inset-0 bg-gradient-to-r from-blue-600/10 via-indigo-600/10 to-purple-600/10" />
-              <div className="relative px-6 py-5 flex items-center justify-between border-b border-gray-200">
-                <div className="flex items-center gap-3">
-                  <div className="p-2 rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 shadow-lg">
-                    <Star className="w-5 h-5 text-white" />
-                  </div>
-                  <h3 className="text-lg font-bold text-gray-900">
-                    Rate this result
-                  </h3>
-                </div>
+            <button
+              onClick={() => setPaletteOpen(true)}
+              className="hidden items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs text-ink-3 shadow-card transition hover:border-line-strong hover:text-ink sm:flex"
+            >
+              <Search className="h-3.5 w-3.5" /> Search
+              <kbd className="rounded bg-sunken px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
+            </button>
+          </div>
+
+          <nav className="-mb-px mt-3 flex gap-1" aria-label="Workspace views">
+            {tabs.map(({ id, label, icon: Icon, count }) => {
+              const active = view === id;
+              return (
                 <button
-                  onClick={() => setFeedbackModal(null)}
-                  className="text-gray-400 hover:text-gray-600 hover:bg-gray-100 p-2 rounded-lg transition-all"
+                  key={id}
+                  onClick={() => setView(id)}
+                  disabled={!selected}
+                  aria-current={active ? "page" : undefined}
+                  className={`relative flex items-center gap-2 border-b-2 px-3 pb-2.5 pt-1.5 text-sm font-medium transition disabled:opacity-40 ${
+                    active
+                      ? "border-brand-600 text-ink"
+                      : "border-transparent text-ink-3 hover:text-ink"
+                  }`}
                 >
-                  <X className="w-5 h-5" />
+                  <Icon className={`h-4 w-4 ${active ? "text-brand-600" : ""}`} />
+                  {label}
+                  {count > 0 && (
+                    <span className="rounded-full bg-brand-50 px-1.5 py-px font-mono text-[10px] font-semibold text-brand-700">
+                      {count}
+                    </span>
+                  )}
                 </button>
-              </div>
-            </div>
+              );
+            })}
+          </nav>
+        </header>
 
-            {/* Modal body */}
-            <div className="p-6">
-              <FeedbackForm
-                onSubmit={(rating, feedback) =>
-                  handleSubmitFeedback(feedbackModal.id, rating, feedback)
-                }
-                onCancel={() => setFeedbackModal(null)}
-              />
-            </div>
+        <div className="relative min-h-0 flex-1">{renderContent()}</div>
+      </main>
+
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-[70] flex animate-fade items-center justify-center bg-brand-900/70 p-6 backdrop-blur-sm">
+          <div className="rounded-3xl border-2 border-dashed border-brand-200 bg-brand-900/60 px-14 py-12 text-center text-white">
+            <Upload className="mx-auto h-9 w-9" />
+            <p className="mt-3 text-lg font-semibold">Drop your CSV to analyze it</p>
+            <p className="mt-1 text-sm text-brand-100">We&apos;ll profile it and build insights automatically</p>
           </div>
         </div>
       )}
+
+      {paletteOpen && (
+        <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} />
+      )}
+
+      <ExplainDrawer answer={explaining} onClose={() => setExplaining(null)} />
     </div>
-  );
-};
-
-// Feedback Form Component
-const FeedbackForm = ({ onSubmit, onCancel }) => {
-  const [rating, setRating] = useState(0);
-  const [feedback, setFeedback] = useState("");
-  const [hoveredStar, setHoveredStar] = useState(0);
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    onSubmit(rating, feedback);
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <div>
-        <label className="block text-sm font-semibold text-gray-700 mb-3">
-          How helpful was this result?
-        </label>
-        <div className="flex gap-3 justify-center">
-          {[1, 2, 3, 4, 5].map((star) => (
-            <button
-              key={star}
-              type="button"
-              onClick={() => setRating(star)}
-              onMouseEnter={() => setHoveredStar(star)}
-              onMouseLeave={() => setHoveredStar(0)}
-              className="transition-all duration-200 hover:scale-125 active:scale-110"
-            >
-              <Star
-                className={`w-10 h-10 transition-colors ${
-                  star <= (hoveredStar || rating)
-                    ? "fill-amber-400 text-amber-400 drop-shadow-md"
-                    : "text-gray-300 hover:text-gray-400"
-                }`}
-              />
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <label className="block text-sm font-semibold text-gray-700 mb-2">
-          Additional feedback{" "}
-          <span className="text-gray-400 font-normal">(optional)</span>
-        </label>
-        <textarea
-          value={feedback}
-          onChange={(e) => setFeedback(e.target.value)}
-          rows={4}
-          className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-none transition-all"
-          placeholder="What could be improved? Share your thoughts..."
-        />
-      </div>
-
-      <div className="flex gap-3 pt-2">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="flex-1 px-4 py-2.5 text-gray-700 font-medium hover:bg-gray-100 rounded-xl transition-all"
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={rating === 0}
-          className="flex-1 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold rounded-xl hover:shadow-lg hover:shadow-blue-500/25 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:shadow-none transition-all duration-300"
-        >
-          Submit Feedback
-        </button>
-      </div>
-    </form>
   );
 };
 

@@ -6,6 +6,7 @@ import Register from "./components/Register.jsx";
 import { useAuthContext } from "./contexts/AuthContext.js";
 import AuthContextProvider from "./contexts/AuthContextProvider.jsx";
 import DatasetsContextProvider from "./contexts/DatasetsContextProvider.jsx";
+import ToastProvider from "./contexts/ToastProvider.jsx";
 
 // Protected Route wrapper
 const ProtectedRoute = ({ children }) => {
@@ -32,6 +33,7 @@ const App = () => {
   return (
     <BrowserRouter>
       <AuthContextProvider>
+        <ToastProvider>
         <DatasetsContextProvider>
           <Routes>
             {/* Public routes - redirect to dashboard if logged in */}
@@ -56,6 +58,7 @@ const App = () => {
             <Route path="/*" element={<RootRoute />} />
           </Routes>
         </DatasetsContextProvider>
+        </ToastProvider>
       </AuthContextProvider>
     </BrowserRouter>
   );

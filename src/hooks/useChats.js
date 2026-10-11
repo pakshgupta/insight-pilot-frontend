@@ -83,6 +83,8 @@ export const useChat = (datasetId) => {
       setIsQuerying(true);
       try {
         const response = await api.askQuery(datasetId, query);
+        // A successful HTTP call can still carry a failed analysis.
+        if (response.success === false) return response;
         const xAxis = response.data?.map((item) => item[0]) || [];
         const newChatItem = {
           id: Date.now().toString(),
@@ -94,7 +96,7 @@ export const useChat = (datasetId) => {
             data: response.data,
             xAxis: xAxis,
             chartType: response.chart?.type,
-            chartConfig: response.chart?.config.series,
+            chartConfig: response.chart?.config?.series,
             summary: response.summary,
             executionTime: response.executionTime,
             rowCount: response.rowCount,
@@ -115,21 +117,9 @@ export const useChat = (datasetId) => {
         });
 
         return response;
-      } catch (err) {
-        // Add error to chat
-        const errorItem = {
-          id: Date.now().toString(),
-          query,
-          response: {
-            success: false,
-            error: err.message,
-          },
-          timestamp: new Date().toISOString(),
-        };
-
-        setChatHistory((prev) => [...prev, errorItem]);
-        throw err;
       } finally {
+        // Failures propagate to the caller, which renders them inline; they
+        // never enter the "recent questions" list.
         setIsQuerying(false);
       }
     },

@@ -5,25 +5,23 @@ export const useDatasets = () => {
   const [datasets, setDatasets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  // const { setCsvData } = useDatasetsContext();
+
   const loadDatasets = useCallback(async () => {
     try {
-      setLoading(true);
       const response = await api.getDatasets();
-      // setDatasets(response.data || []);
       setDatasets(
-        response.data.map((item) => ({
+        (response.data ?? []).map((item) => ({
           id: item.id,
           name: item.name,
-          // datasetId: item.datasetId,
+          originalName: item.original_filename,
           datasetType: item.datasetType,
-          status: item.status,
+          // The list endpoint doesn't return a status: a stored dataset is ready.
+          status: item.status ?? "ready",
           rowCount: item.row_count,
           fileSize: item.file_size_bytes,
-          // columnCount: item.tableSchema.columnCount,
+          createdAt: item.created_at,
         })),
       );
-
       setError(null);
     } catch (err) {
       setError(err.message);
@@ -36,51 +34,12 @@ export const useDatasets = () => {
     loadDatasets();
   }, [loadDatasets]);
 
+  // Resolves once the backend has stored the dataset; insights keep being
+  // generated server-side afterwards (the Overview view polls for them).
   const uploadDataset = async (file) => {
-    try {
-      const response = await api.uploadCSV(file);
-
-      // Add the new dataset to the list with 'processing' status
-      const newDataset = {
-        id: response.datasetId,
-        name: response.metadata.name,
-        status: "processing",
-        ...response.metadata,
-      };
-
-      setDatasets((prev) => [...prev, newDataset]);
-
-      // Poll for completion
-      const pollInterval = setInterval(async () => {
-        try {
-          const updatedDatasets = await api.getDatasets();
-          const dataset = updatedDatasets.datasets.find(
-            (d) => d.id === response.datasetId,
-          );
-
-          if (dataset && dataset.status === "ready") {
-            clearInterval(pollInterval);
-            setDatasets(updatedDatasets.datasets);
-          }
-        } catch (error) {
-          console.log(error);
-          clearInterval(pollInterval);
-        }
-      }, 2000);
-
-      return response;
-    } catch (err) {
-      throw new Error(err.message);
-    }
-  };
-
-  const deleteDataset = async (datasetId) => {
-    try {
-      await api.deleteDataset(datasetId);
-      setDatasets((prev) => prev.filter((d) => d.id !== datasetId));
-    } catch (err) {
-      throw new Error(err.message);
-    }
+    const response = await api.uploadCSV(file);
+    await loadDatasets();
+    return response;
   };
 
   return {
@@ -88,7 +47,6 @@ export const useDatasets = () => {
     loading,
     error,
     uploadDataset,
-    deleteDataset,
     refreshDatasets: loadDatasets,
   };
 };

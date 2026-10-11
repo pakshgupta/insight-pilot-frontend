@@ -303,6 +303,19 @@ class ApiService {
     return await response.json();
   }
 
+  async getDatasetPreview(datasetId) {
+    const response = await this.fetchWithAuth(
+      `${API_BASE_URL}/files/datasets/${datasetId}/preview`,
+    );
+
+    if (!response.ok) {
+      throw new Error("Failed to load preview");
+    }
+
+    const body = await response.json();
+    return body.data;
+  }
+
   async getDatasetMetadata(datasetId) {
     const response = await this.fetchWithAuth(
       `${API_BASE_URL}/datasets/${datasetId}/metadata`,
