@@ -125,11 +125,16 @@ class ApiService {
   }
 
   async fetchWithAuth(url, options = {}) {
+    // FormData (file uploads) must go out without a Content-Type so the
+    // browser sets multipart/form-data with its boundary. Labelling it JSON
+    // sends the file into express.json(), which rejects anything over 16kb as
+    // "request entity too large".
+    const isFormData = options.body instanceof FormData;
     const config = {
       ...options,
       credentials: "include",
       headers: {
-        "Content-Type": "application/json",
+        ...(isFormData ? {} : { "Content-Type": "application/json" }),
         ...options.headers,
       },
     };
@@ -281,7 +286,6 @@ class ApiService {
 
     const response = await this.fetchWithAuth(`${API_BASE_URL}/files/upload`, {
       method: "POST",
-      headers: {}, // Let browser set Content-Type for FormData
       body: formData,
     });
 
@@ -316,43 +320,76 @@ class ApiService {
     return body.data;
   }
 
-  async getDatasetMetadata(datasetId) {
-    const response = await this.fetchWithAuth(
-      `${API_BASE_URL}/datasets/${datasetId}/metadata`,
-    );
-
-    if (!response.ok) {
-      throw new Error("Failed to fetch metadata");
-    }
-
-    return await response.json();
+  // Throws with the server's message so the UI can show something useful.
+  async getJson(path, fallback) {
+    const response = await this.fetchWithAuth(`${API_BASE_URL}${path}`);
+    const body = await readJson(response);
+    if (!response.ok) throw new Error(body.message || body.error || fallback);
+    return body.data;
   }
 
-  async getDatasetInsights(datasetId) {
-    const response = await this.fetchWithAuth(
+  getDatasetInsights(datasetId) {
+    return this.fetchWithAuth(
       `${API_BASE_URL}/files/datasets/${datasetId}/insights`,
+    ).then(async (response) => {
+      if (!response.ok) throw new Error("Failed to fetch insights");
+      return response.json();
+    });
+  }
+
+  // { findings: [...], context: { metric, granularity, period, ... } }
+  getDatasetFindings(datasetId) {
+    return this.getJson(`/files/datasets/${datasetId}/findings`, "Couldn't load findings");
+  }
+
+  // { rowCount, duplicates, health, columns: [...] }
+  getDatasetProfile(datasetId) {
+    return this.getJson(`/files/datasets/${datasetId}/profile`, "Couldn't load the profile");
+  }
+
+  // { columns, rows, total, page, pageSize }
+  getDatasetRows(datasetId, { page = 1, pageSize = 50, sort, dir, q } = {}) {
+    const params = new URLSearchParams({ page, pageSize });
+    if (sort) params.set("sort", sort);
+    if (dir) params.set("dir", dir);
+    if (q) params.set("q", q);
+    return this.getJson(`/files/datasets/${datasetId}/rows?${params}`, "Couldn't load rows");
+  }
+
+  async downloadDataset(datasetId, filename = "dataset.csv") {
+    const response = await this.fetchWithAuth(
+      `${API_BASE_URL}/files/datasets/${datasetId}/export`,
+      { headers: { "Content-Type": "text/csv" } },
     );
+    if (!response.ok) throw new Error("Export failed");
+    const url = URL.createObjectURL(await response.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
 
-    if (!response.ok) {
-      throw new Error("Failed to fetch insights");
-    }
-
-    return await response.json();
+  async renameDataset(datasetId, name) {
+    const response = await this.fetchWithAuth(
+      `${API_BASE_URL}/files/datasets/${datasetId}`,
+      { method: "PATCH", body: JSON.stringify({ name }) },
+    );
+    const body = await readJson(response);
+    if (!response.ok) throw new Error(body.message || "Rename failed");
+    return body.data;
   }
 
   async deleteDataset(datasetId) {
     const response = await this.fetchWithAuth(
-      `${API_BASE_URL}/datasets/${datasetId}`,
-      {
-        method: "DELETE",
-      },
+      `${API_BASE_URL}/files/datasets/${datasetId}`,
+      { method: "DELETE" },
     );
-
-    if (!response.ok) {
-      throw new Error("Failed to delete dataset");
-    }
-
-    return await response.json();
+    const body = await readJson(response);
+    if (!response.ok) throw new Error(body.message || "Failed to delete dataset");
+    return body.data;
   }
 
   // ─────────────────────────────────────────────────────────────────────────

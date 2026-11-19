@@ -230,8 +230,48 @@ body {
   }
 }
 
+.print-only {
+  display: none;
+}
+
+/* Print / "Save as PDF" turns Overview and Board into a standalone report:
+   app chrome is hidden and the fixed-height scroll panes are unrolled so
+   nothing is clipped at the viewport edge. */
 @media print {
+  @page {
+    margin: 14mm;
+  }
   .no-print {
     display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  html,
+  body,
+  #root,
+  .h-dvh,
+  .h-full {
+    height: auto !important;
+  }
+  .overflow-hidden,
+  .overflow-y-auto,
+  .overflow-auto,
+  .thin-scroll {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  body {
+    background: #fff;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  article,
+  section > div > div {
+    break-inside: avoid;
+  }
+  .shadow-card,
+  .shadow-raised {
+    box-shadow: none !important;
   }
 }

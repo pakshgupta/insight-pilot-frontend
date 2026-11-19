@@ -1,8 +1,13 @@
 import Highcharts from "highcharts";
 
 // One calm, consistent look for every chart in the app (answers + overview).
+// Validated with the dataviz palette checker (light, #fff surface): lightness
+// band, chroma floor, CVD and normal-vision separation all pass. Slot 1 was
+// #0E7C66, which failed the chroma floor (read as gray next to the others).
+// Amber/cyan/olive sit under 3:1 contrast, so every chart keeps tooltips and a
+// table view.
 export const CHART_COLORS = [
-  "#0E7C66",
+  "#00876A",
   "#E2A33B",
   "#4C6EF5",
   "#D9534F",

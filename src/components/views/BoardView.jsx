@@ -1,8 +1,9 @@
-import { Bookmark, MessageSquare, Trash2 } from "lucide-react";
+import { Bookmark, MessageSquare, Printer, Trash2 } from "lucide-react";
 import { useToast } from "../../contexts/ToastContext";
 import AnswerCard from "../answer/AnswerCard";
+import ReportHeader from "../ui/ReportHeader";
 
-export default function BoardView({ pinned, onExplain, onGoAsk }) {
+export default function BoardView({ dataset, pinned, onExplain, onGoAsk }) {
   const toast = useToast();
   const { pins } = pinned;
 
@@ -30,11 +31,19 @@ export default function BoardView({ pinned, onExplain, onGoAsk }) {
           </div>
         ) : (
           <>
-            <div className="mb-5 flex items-center justify-between">
+            <ReportHeader title="Board" dataset={dataset} />
+            <div className="no-print mb-5 flex items-center justify-between">
               <p className="text-sm text-ink-2">
                 <span className="font-semibold text-ink">{pins.length}</span>{" "}
                 pinned {pins.length === 1 ? "answer" : "answers"}
               </p>
+              <div className="flex items-center gap-1">
+              <button
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-2 shadow-card transition hover:border-line-strong hover:text-ink"
+              >
+                <Printer className="h-3.5 w-3.5" /> Export report
+              </button>
               <button
                 onClick={() => {
                   pinned.clear();
@@ -44,6 +53,7 @@ export default function BoardView({ pinned, onExplain, onGoAsk }) {
               >
                 <Trash2 className="h-3.5 w-3.5" /> Clear board
               </button>
+              </div>
             </div>
             <div className="grid gap-5 lg:grid-cols-2">
               {pins.map((pin) => {

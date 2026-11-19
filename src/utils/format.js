@@ -52,3 +52,7 @@ export const initials = (name = "") =>
     .slice(0, 2)
     .map((p) => p[0].toUpperCase())
     .join("") || "U";
+
+// Meter tone for a 0–1 completeness ratio.
+export const toneForCompleteness = (ratio) =>
+  ratio >= 0.95 ? "brand" : ratio >= 0.8 ? "warning" : "danger";

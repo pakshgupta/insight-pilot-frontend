@@ -14,9 +14,10 @@ export const useDatasets = () => {
           id: item.id,
           name: item.name,
           originalName: item.original_filename,
-          datasetType: item.datasetType,
-          // The list endpoint doesn't return a status: a stored dataset is ready.
+          datasetType: item.dataset_type,
           status: item.status ?? "ready",
+          columnCount: item.column_count,
+          lastQueriedAt: item.last_queried_at,
           rowCount: item.row_count,
           fileSize: item.file_size_bytes,
           createdAt: item.created_at,
@@ -42,8 +43,20 @@ export const useDatasets = () => {
     return response;
   };
 
+  const renameDataset = async (id, name) => {
+    await api.renameDataset(id, name);
+    setDatasets((prev) => prev.map((d) => (d.id === id ? { ...d, name } : d)));
+  };
+
+  const deleteDataset = async (id) => {
+    await api.deleteDataset(id);
+    setDatasets((prev) => prev.filter((d) => d.id !== id));
+  };
+
   return {
     datasets,
+    renameDataset,
+    deleteDataset,
     loading,
     error,
     uploadDataset,

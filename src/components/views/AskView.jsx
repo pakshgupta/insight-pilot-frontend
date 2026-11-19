@@ -27,7 +27,7 @@ const friendlyError = (message = "") =>
     ? "I couldn't analyze that one. Try rephrasing it, or ask for something simpler like a total or a top 10."
     : message || "Something went wrong. Please try again.";
 
-export default function AskView({ dataset, pinned, onExplain }) {
+export default function AskView({ dataset, pinned, onExplain, seedQuestion, onSeedConsumed }) {
   const toast = useToast();
   const { askQuery, suggestions, chatHistory, loadingSuggestions } = useChat(
     dataset.id,
@@ -97,6 +97,19 @@ export default function AskView({ dataset, pinned, onExplain }) {
       );
     }
   };
+
+  // A question handed over from Overview / Profile ("Dig deeper") runs once.
+  const askRef = useRef(ask);
+  useEffect(() => {
+    askRef.current = ask;
+  });
+  const seededRef = useRef(null);
+  useEffect(() => {
+    if (!seedQuestion || seededRef.current === seedQuestion) return;
+    seededRef.current = seedQuestion;
+    askRef.current(seedQuestion);
+    onSeedConsumed?.();
+  }, [seedQuestion, onSeedConsumed]);
 
   const retry = (turn) => {
     setTurns((prev) => prev.filter((t) => t.id !== turn.id));

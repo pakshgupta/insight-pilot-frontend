@@ -1,6 +1,9 @@
 import {
   Bookmark,
   Database,
+  Download,
+  ScanSearch,
+  Trash2,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -15,6 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuthContext } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { useDatasets } from "../hooks/useDatasets";
+import { forgetDataset } from "../hooks/useFindings";
 import { usePinned } from "../hooks/usePinned";
 import api from "../services/api";
 import { formatBytes, formatNumber, formatRelative, prettifyName } from "../utils/format";
@@ -27,7 +31,9 @@ import BoardView from "./views/BoardView";
 import DataView from "./views/DataView";
 import EmptyWorkspace from "./views/EmptyWorkspace";
 import OverviewView from "./views/OverviewView";
+import ProfileView from "./views/ProfileView";
 import UploadProgress from "./views/UploadProgress";
+import ConfirmDialog from "./ui/ConfirmDialog";
 
 const LAST_DATASET_KEY = "insightpilot_last_dataset";
 
@@ -42,10 +48,13 @@ const readLastDataset = () => {
 const Dashboard = () => {
   const toast = useToast();
   const { user, logout } = useAuthContext();
-  const { datasets, loading, error, uploadDataset, refreshDatasets } = useDatasets();
+  const { datasets, loading, error, uploadDataset, refreshDatasets, renameDataset, deleteDataset } =
+    useDatasets();
 
   const [selectedId, setSelectedId] = useState(readLastDataset);
-  const [view, setView] = useState("ask");
+  const [view, setView] = useState("overview");
+  const [pendingQuestion, setPendingQuestion] = useState(null);
+  const [confirmDelete, setConfirmDelete] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [uploading, setUploading] = useState(null); // { name }
@@ -91,6 +100,50 @@ const Dashboard = () => {
       }
     },
     [uploadDataset, selectDataset, toast],
+  );
+
+  // "Dig deeper" from Overview / Profile: switch to Ask and run the question.
+  const askAbout = useCallback((question) => {
+    setPendingQuestion(question);
+    setView("ask");
+  }, []);
+  const clearPending = useCallback(() => setPendingQuestion(null), []);
+
+  const handleRename = useCallback(
+    async (dataset, name) => {
+      try {
+        await renameDataset(dataset.id, name);
+        toast.success("Dataset renamed");
+      } catch (err) {
+        toast.error(err.message || "Couldn't rename the dataset");
+      }
+    },
+    [renameDataset, toast],
+  );
+
+  const handleDownload = useCallback(
+    async (dataset) => {
+      try {
+        await api.downloadDataset(dataset.id, `${prettifyName(dataset.name).replace(/\s+/g, "_")}.csv`);
+      } catch (err) {
+        toast.error(err.message || "Download failed");
+      }
+    },
+    [toast],
+  );
+
+  const handleDelete = useCallback(
+    async (dataset) => {
+      await deleteDataset(dataset.id);
+      forgetDataset(dataset.id);
+      try {
+        localStorage.removeItem(`insightpilot_pins_${dataset.id}`);
+      } catch {
+        /* storage unavailable */
+      }
+      toast.success(`${prettifyName(dataset.name)} deleted`);
+    },
+    [deleteDataset, toast],
   );
 
   const loadSample = useCallback(
@@ -167,7 +220,8 @@ const Dashboard = () => {
     if (selected) {
       [
         ["ask", "Ask a question", MessageSquare],
-        ["overview", "Overview", LayoutDashboard],
+        ["overview", "Overview & key findings", LayoutDashboard],
+        ["profile", "Column profile & data health", ScanSearch],
         ["board", "Board", Bookmark],
         ["data", "Data preview", Table2],
       ].forEach(([id, label, icon]) =>
@@ -179,6 +233,26 @@ const Dashboard = () => {
           icon,
           run: () => setView(id),
         }),
+      );
+    }
+    if (selected) {
+      items.push(
+        {
+          id: "act-download",
+          group: "Actions",
+          label: "Download dataset as CSV",
+          hint: prettifyName(selected.name),
+          icon: Download,
+          run: () => handleDownload(selected),
+        },
+        {
+          id: "act-delete",
+          group: "Actions",
+          label: "Delete dataset…",
+          hint: prettifyName(selected.name),
+          icon: Trash2,
+          run: () => setConfirmDelete(selected),
+        },
       );
     }
     datasets.forEach((d) =>
@@ -209,11 +283,12 @@ const Dashboard = () => {
       { id: "act-logout", group: "Actions", label: "Sign out", icon: LogOut, run: logout },
     );
     return items;
-  }, [selected, datasets, selectDataset, loadSample, handleUpload, logout]);
+  }, [selected, datasets, selectDataset, loadSample, handleUpload, handleDownload, logout]);
 
   const tabs = [
-    { id: "ask", label: "Ask", icon: MessageSquare },
     { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "ask", label: "Ask", icon: MessageSquare },
+    { id: "profile", label: "Profile", icon: ScanSearch },
     { id: "board", label: "Board", icon: Bookmark, count: pinned.pins.length },
     { id: "data", label: "Data", icon: Table2 },
   ];
@@ -265,11 +340,14 @@ const Dashboard = () => {
 
     switch (view) {
       case "overview":
-        return <OverviewView key={selected.id} dataset={selected} />;
+        return <OverviewView key={selected.id} dataset={selected} onAsk={askAbout} />;
+      case "profile":
+        return <ProfileView key={selected.id} dataset={selected} onAsk={askAbout} />;
       case "board":
         return (
           <BoardView
             key={selected.id}
+            dataset={selected}
             pinned={pinned}
             onExplain={setExplaining}
             onGoAsk={() => setView("ask")}
@@ -284,6 +362,8 @@ const Dashboard = () => {
             dataset={selected}
             pinned={pinned}
             onExplain={setExplaining}
+            seedQuestion={pendingQuestion}
+            onSeedConsumed={clearPending}
           />
         );
     }
@@ -295,10 +375,10 @@ const Dashboard = () => {
         datasets={datasets}
         loading={loading}
         selectedId={selected?.id}
-        onSelect={(id) => {
-          selectDataset(id);
-          setView((v) => (v === "board" || v === "data" ? v : "ask"));
-        }}
+        onSelect={selectDataset}
+        onRename={handleRename}
+        onDownload={handleDownload}
+        onDelete={setConfirmDelete}
         onUpload={handleUpload}
         uploading={!!uploading}
         user={user}
@@ -334,6 +414,7 @@ const Dashboard = () => {
               {selected && (
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-ink-3">
                   <span>{formatNumber(selected.rowCount)} rows</span>
+                  {selected.columnCount > 0 && <span>{selected.columnCount} columns</span>}
                   <span>{formatBytes(selected.fileSize)}</span>
                   {selected.createdAt && <span>Added {formatRelative(selected.createdAt)}</span>}
                 </p>
@@ -395,6 +476,22 @@ const Dashboard = () => {
       )}
 
       <ExplainDrawer answer={explaining} onClose={() => setExplaining(null)} />
+
+      {confirmDelete && (
+        <ConfirmDialog
+          title={`Delete ${prettifyName(confirmDelete.name)}?`}
+          body={
+            <>
+              This permanently removes the data, its insights, question history and
+              pinned answers. This can&apos;t be undone.
+            </>
+          }
+          confirmLabel="Delete dataset"
+          confirmText="delete"
+          onConfirm={() => handleDelete(confirmDelete)}
+          onClose={() => setConfirmDelete(null)}
+        />
+      )}
     </div>
   );
 };
